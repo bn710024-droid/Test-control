@@ -5,6 +5,7 @@ import { buildDocument, DEFAULT_RULES, isCountryCode } from '../shared/catalog.j
 import { requestMessageOf } from '../shared/requests.js';
 import { annonceState } from '../shared/orders.js';
 import { toAppDocument } from '../shared/catalog-v2.js';
+import { resolveDocument } from '../shared/resolve.js';
 import { publishedPayments } from '../shared/payments.js';
 import { transportZonesOf } from '../shared/transport.js';
 
@@ -137,7 +138,11 @@ export default async function handler(req, res) {
       const gp = gpOk && Array.isArray(gpRow.value?.countries)
         ? gpRow.value.countries.filter((c) => isCountryCode(c) && (!asked || c === asked)).map((country) => ({ country, options: [option] }))
         : [];
-      return res.status(200).json(toAppDocument(doc, { demoIds, gp }));
+      const appDoc = toAppDocument(doc, { demoIds, gp });
+      // `pays` (site web) : le catalogue déjà calculé pour ce pays — prix, devise, emballages,
+      // offres pro. L'application, elle, lit le document sans pays et calcule de son côté.
+      if (asked) return res.status(200).json(resolveDocument(appDoc, { space, country: asked, lang: req.query?.lang }));
+      return res.status(200).json(appDoc);
     }
     return res.status(200).json(doc);
   } catch (err) {
