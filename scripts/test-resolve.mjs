@@ -16,11 +16,12 @@ const doc = {
   ],
   categories: [{ id: 'transformes' }, { id: 'seches' }, { id: 'fruits' }],
   campaigns: [{ id: 'pomme' }, { id: null }],
+  transport: { currency: 'ZONES', zones: [{ id: 'sn', label: 'Sénégal', fees: { XOF: 1000, EUR: 2, USD: null } }] },
 };
 
 t('Sénégal : F CFA, seul le baobab (Sachet Sénégal), rayons et annonces filtrés', () => {
   const r = resolveDocument(doc, { space: 'b2c', country: 'sn', lang: 'fr' });
-  assert.deepEqual(r.resolved, { space: 'b2c', country: 'SN', currency: 'XOF', lang: 'fr' });
+  assert.deepEqual(r.resolved, { space: 'b2c', country: 'SN', currency: 'XOF', lang: 'fr', transport: { zone: 'sn', label: 'Sénégal', fee: 1000, currency: 'XOF', home: true } });
   assert.deepEqual(r.products.map((p) => [p.id, p.price, p.currency, p.formats.map((f) => f.id)]), [['baobab', 2500, 'XOF', ['sachet-sn']]]);
   assert.deepEqual(r.categories.map((c) => c.id), ['transformes']);
   assert.deepEqual(r.campaigns, [{ id: null }]);

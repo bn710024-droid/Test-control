@@ -62,3 +62,21 @@ export function validateTransport(value) {
   }
   return { errors, value: out };
 }
+
+// Zone de transport d'un pays (même découpage que l'application, lib/countries.ts).
+const set = (codes) => new Set(codes.split(' '));
+const IN_WEST_AFRICA = set('BJ BF CV CI GM GH GN GW LR ML MR NE NG SL TG');
+const IN_AFRICA = set('DZ AO BW BI CM CF TD KM CG CD DJ EG GQ ER SZ ET GA KE LS LY MG MW MU YT MA MZ NA RE RW SH ST SC SO ZA SS SD TZ TN UG EH ZM ZW');
+const IN_EUROPE = set('AL AD AT BY BE BA BG HR CY CZ DK EE FO FI FR DE GI GR GG HU IS IE IM IT JE XK LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SJ SE CH UA GB VA AX');
+const IN_NORTH_AMERICA = set('US CA MX');
+
+/** Identifiant de la zone de transport d'un pays (sn, ao, af, eu, na, monde). */
+export function transportZoneIdOf(country) {
+  const c = String(country ?? '').toUpperCase();
+  if (c === 'SN') return 'sn';
+  if (IN_WEST_AFRICA.has(c)) return 'ao';
+  if (IN_AFRICA.has(c)) return 'af';
+  if (IN_EUROPE.has(c)) return 'eu';
+  if (IN_NORTH_AMERICA.has(c)) return 'na';
+  return 'monde';
+}

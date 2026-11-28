@@ -15,6 +15,7 @@
  */
 import { currencyOf, packsFor } from './zones.js';
 import { PRO_GROUPS, proGroupOf } from './pro.js';
+import { transportZoneIdOf } from './transport.js';
 
 export const LANGS = ['fr', 'en', 'nl', 'ar'];
 export const langOf = (v) => (LANGS.includes(String(v ?? '').toLowerCase()) ? String(v).toLowerCase() : 'fr');
@@ -84,9 +85,13 @@ export function resolveDocument(doc, { space, country, lang }) {
   const visible = new Set(products.map((p) => p.id));
   // Rayons : seulement ceux qui ont au moins un produit proposé dans ce pays.
   const used = new Set(products.map((p) => p.category));
+  // Transport des particuliers vers ce pays, dans la devise du visiteur (`fee: null` = à confirmer).
+  const zoneId = transportZoneIdOf(code);
+  const zone = doc.transport && typeof doc.transport === 'object' && Array.isArray(doc.transport.zones) ? doc.transport.zones.find((z) => z.id === zoneId) : null;
+  const transport = pro ? null : { zone: zoneId, label: zone?.label ?? '', fee: zone?.fees?.[currency] ?? null, currency, home: code === 'SN' };
   return {
     ...doc,
-    resolved: { space: pro ? 'b2b' : 'b2c', country: code, currency, lang: langOf(lang) },
+    resolved: { space: pro ? 'b2b' : 'b2c', country: code, currency, lang: langOf(lang), transport },
     products,
     categories: (doc.categories ?? []).filter((c) => used.has(c.id)),
     campaigns: (doc.campaigns ?? []).filter((c) => c.id === null || visible.has(c.id)),
