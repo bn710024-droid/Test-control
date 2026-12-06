@@ -3,7 +3,7 @@ import supabase from './db-client.js';
 import { preflight, requireAdmin, optionalAdmin, readBody, log, serverError } from './_lib.js';
 import { tooMany } from './_limit.js';
 import { vaultSeal, vaultOpen, sealRows } from './_seal.js';
-import { stampOf, sameButLocation } from '../shared/stamp.js';
+import { stampOf, sameButClient, CLIENT_FIELDS } from '../shared/stamp.js';
 import { receiveCart, listCarts, updateCart, removeCart } from './_carts.js';
 import { resolveOffer, parseRules, isCountryCode } from '../shared/catalog.js';
 import { isRequestStatus, requestKey, requestStatusLabel } from '../shared/requests.js';
@@ -19,7 +19,11 @@ import { clientNotice, isSenegal, PRO_STAGES, isProStage, proStageOf, proStageFr
  *           • `{ action: 'examples' }` : crée des commandes d'exemple (responsables).
  *           `?compte=<identifiant du compte>[&suivi=<référence>]` : suivi public, pour l'application
  *           du client — uniquement la référence, le statut et ses dates, aucune donnée personnelle.
- *  PUT    : suivi d'une commande (équipe) — paiement reçu, étape, livreur, aéroport, message au GP ;
+ *           Particuliers, depuis le suivi : `{ action: 'note-livreur', compte, reference, texte }` (note
+ *           pour le livreur, 200 caractères, modifiable jusqu'à « expédiée ») et
+ *           `{ action: 'avis-livreur', compte, reference, etoiles, commentaire }` (une fois, une fois livrée).
+ *  PUT    : suivi d'une commande (équipe) — paiement reçu, étape, livreur, arrivée estimée, transport
+ *           montré au client, aéroport, message au GP ;
  *           ou réglages de livraison `{ logistics }` (responsables) : le GP et nos livreurs.
  *
  * Règles de l'activité, appliquées ici et pas seulement à l'écran :
@@ -257,6 +261,72 @@ async function trackPosition(req, body, res) {
   }
   // Commande très sollicitée : cette position est abandonnée, la suivante sera enregistrée.
   return res.status(200).json({ ok: true, tracking: true, saved: false });
+}
+
+// ───────────── Note pour le livreur et avis : écrits par le client, depuis le suivi de sa commande
+
+/** Transport montré au client dans le suivi (sinon, son application le déduit du pays). */
+const TRANSPORTS = ['moto', 'avion', 'bateau'];
+/** Statuts à partir desquels la note pour le livreur ne change plus : il est parti. */
+const NOTE_CLOSED = ['expediee', 'livree', 'annulee'];
+const NOTE_MAX = 200;
+const REVIEW_MAX = 300;
+
+/**
+ * Écriture du client sur une de ses commandes de particulier (jamais une demande pro), sur la copie la
+ * plus récente et seulement si personne ne l'a modifiée entre la lecture et l'écriture.
+ * `change(commande)` rend `{ next }` (la commande modifiée, ou `null` si rien ne change) ou `{ status, error }`.
+ */
+async function clientWrite(body, res, change) {
+  const account = clip(String(body.compte ?? ''), 80);
+  const reference = clip(String(body.reference ?? ''), 60);
+  if (account.length < 6 || !reference) return res.status(400).json({ error: 'Compte ou référence manquant.' });
+  const found = (await loadAll()).find((o) => o.customer.account_id === account && o.number === reference && o.type !== 'pro');
+  if (!found) return res.status(404).json({ error: 'Commande introuvable.' });
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const fresh = await loadOne(found.id);
+    if (!fresh) return res.status(404).json({ error: 'Commande introuvable.' });
+    const out = change(fresh.order);
+    if (out.error) return res.status(out.status ?? 400).json({ error: out.error });
+    if (!out.next) return res.status(200).json({ ok: true });
+    if (await saveIfUnchanged(found.id, out.next, fresh.row.enc)) return res.status(200).json({ ok: true });
+  }
+  return res.status(409).json({ error: 'Commande modifiée à l’instant : réessayez.' });
+}
+
+/** Note pour le livreur : 200 caractères au plus ; vide = note retirée. Refusée une fois la commande partie. */
+async function courierNote(req, body, res) {
+  if (await tooMany(req, res, 'note-livreur', 10, 60)) return;
+  if (typeof body.texte !== 'string') return res.status(400).json({ error: 'Note illisible.' });
+  const text = body.texte.trim();
+  if (text.length > NOTE_MAX) return res.status(400).json({ error: `La note fait ${NOTE_MAX} caractères au plus.` });
+  return clientWrite(body, res, (o) => {
+    if (NOTE_CLOSED.includes(o.status)) return { status: 409, error: 'La commande est déjà partie : la note ne peut plus changer.' };
+    if ((o.courier_note?.text ?? '') === text) return { next: null };
+    return { next: { ...o, courier_note: text ? { text, at: new Date().toISOString() } : null } };
+  });
+}
+
+/** Avis sur la livraison : 1 à 5 étoiles et un commentaire facultatif, une seule fois, une fois livrée. */
+async function courierReview(req, body, res) {
+  if (await tooMany(req, res, 'avis-livreur', 5, 60)) return;
+  const stars = Number(body.etoiles);
+  if (!Number.isInteger(stars) || stars < 1 || stars > 5) return res.status(400).json({ error: 'Choisissez de 1 à 5 étoiles.' });
+  if (body.commentaire !== undefined && typeof body.commentaire !== 'string') return res.status(400).json({ error: 'Commentaire illisible.' });
+  const comment = String(body.commentaire ?? '').trim();
+  if (comment.length > REVIEW_MAX) return res.status(400).json({ error: `Le commentaire fait ${REVIEW_MAX} caractères au plus.` });
+  return clientWrite(body, res, (o) => {
+    if (o.status !== 'livree') return { status: 409, error: 'L’avis se donne une fois la commande livrée.' };
+    if (o.review) return { status: 409, error: 'Un avis a déjà été donné pour cette commande.' };
+    return { next: { ...o, review: { stars, comment, at: new Date().toISOString() } } };
+  });
+}
+
+/** Minutes restantes avant l'arrivée estimée (au moins 1), ou 0 si elle n'est pas indiquée ou passée. */
+function minutesLeft(etaAt, now = Date.now()) {
+  const at = etaAt ? Date.parse(etaAt) : NaN;
+  if (!Number.isFinite(at) || at <= now) return 0;
+  return Math.min(240, Math.max(1, Math.ceil((at - now) / 60000)));
 }
 
 const FREQUENCIES = ['hebdomadaire', 'mensuelle', 'ponctuelle'];
@@ -637,13 +707,19 @@ export default async function handler(req, res) {
         const reference = clip(String(req.query.suivi ?? ''), 60);
         if (account.length < 6) return res.status(400).json({ error: 'Identifiant de compte manquant.' });
         const mine = (await loadAll()).filter((o) => o.customer.account_id === account && (!reference || o.number === reference));
-        const gpDefault = mine.length > 0 ? (await loadLogistics()).gpDelivery : 'aeroport';
+        const logistics = mine.length > 0 ? await loadLogistics() : { gpDelivery: 'aeroport', couriers: [] };
+        const gpDefault = logistics.gpDelivery;
         return res.status(200).json({
           orders: mine.map((o) => {
             const steps = Array.isArray(o.history) && o.history.length > 0 ? o.history : [{ status: o.status, at: o.status_at }];
             const abroad = !isSenegal(o.country, o.address) && !!(o.country || o.address);
             const delivery = deliveryMode(o, gpDefault);
             const about = { reference: o.number, type: o.type, abroad, door: delivery === 'domicile', located: !!o.location, airport: o.airport || undefined };
+            // Particuliers, en route : le livreur attribué (nom et numéro, pour l'appeler) et l'arrivée estimée.
+            const retail = o.type !== 'pro';
+            const onTheWay = retail && o.status === 'expediee';
+            const courier = onTheWay && o.courier ? logistics.couriers.find((c) => c.id === o.courier.id) : null;
+            const eta = onTheWay ? minutesLeft(o.eta_at) : 0;
             return {
               reference: o.number,
               type: o.type === 'pro' ? 'demande_professionnelle' : 'commande',
@@ -658,6 +734,12 @@ export default async function handler(req, res) {
               history: steps.map((h) => ({ status: h.status, ...(o.type === 'pro' ? { stage: proStageOf(h) } : null), at: h.at })),
               // Une notification par changement de statut, prête à être affichée par l'application.
               notifications: steps.map((h) => ({ status: h.status, at: h.at, ...clientNotice(about, h.status, o.type === 'pro' ? proStageOf(h) : null) })),
+              ...(courier?.phone ? { courier: { name: courier.name, phone: courier.phone } } : null),
+              ...(eta > 0 ? { etaMin: eta } : null),
+              ...(TRANSPORTS.includes(o.transport) ? { transport: o.transport } : null),
+              // Particuliers : la note pour le livreur et l'avis sont acceptés (`canNote`).
+              ...(retail ? { canNote: true, courierNote: o.courier_note?.text ?? '' } : null),
+              ...(retail && o.review ? { review: { stars: o.review.stars, comment: o.review.comment ?? '' } } : null),
             };
           }),
         });
@@ -679,6 +761,8 @@ export default async function handler(req, res) {
       if (body.type === 'produit_introuvable') return await receiveRequest(req, body, res);
       if (body.type === 'panier') return await receiveCart(req, body, res, { loadOrders: loadAll });
       if (body.action === 'position') return await trackPosition(req, body, res);
+      if (body.action === 'note-livreur') return await courierNote(req, body, res);
+      if (body.action === 'avis-livreur') return await courierReview(req, body, res);
       if (body.action === 'examples') {
         const admin = await requireAdmin(req, res, { owner: true });
         if (!admin) return;
@@ -862,6 +946,27 @@ export default async function handler(req, res) {
           next.courier = { id: courier.id, name: courier.name };
         }
       }
+      // Arrivée estimée, dite au client tant que la commande est en route : en minutes à partir de maintenant.
+      if ('eta_min' in body) {
+        if (body.eta_min === null || body.eta_min === '') {
+          if (current.eta_at) changes.push('arrivée estimée effacée');
+          next.eta_at = null;
+        } else {
+          const minutes = Number(body.eta_min);
+          if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) return refuse('Arrivée estimée : de 1 à 240 minutes.');
+          next.eta_at = new Date(Date.now() + minutes * 60000).toISOString();
+          changes.push(`arrivée estimée dans ${minutes} min`);
+        }
+      }
+      // Transport montré au client (moto, avion, bateau) ; vide = déduit par son application.
+      if ('transport' in body) {
+        const wanted = body.transport || null;
+        if (wanted !== null && !TRANSPORTS.includes(wanted)) return refuse('Transport inconnu.');
+        if (wanted !== (current.transport ?? null)) {
+          next.transport = wanted;
+          changes.push(wanted ? `transport montré au client : ${wanted}` : 'transport montré au client : automatique');
+        }
+      }
       // International : aéroport d'arrivée, ou porte à porte quand le GP le propose.
       if ((body.delivery === 'aeroport' || body.delivery === 'domicile') && body.delivery !== current.delivery) {
         next.delivery = body.delivery;
@@ -877,16 +982,17 @@ export default async function handler(req, res) {
       }
 
       if (changes.length > 0) {
-        // Écriture conditionnelle : si la commande a changé depuis sa lecture, on ne reprend que la
-        // nouvelle position du client ; tout autre changement (un autre membre de l'équipe) est refusé.
+        // Écriture conditionnelle : si la commande a changé depuis sa lecture, on ne reprend que ce que
+        // le client a écrit (position, note pour le livreur, avis) ; tout autre changement (un autre
+        // membre de l'équipe) est refusé.
         let saved = await saveIfUnchanged(row.id, next, row.enc);
         for (let attempt = 0; !saved && attempt < 2; attempt += 1) {
           const fresh = await loadOne(row.id);
           if (!fresh) return res.status(404).json({ error: 'Commande introuvable : elle a peut-être été supprimée.' });
-          if (!sameButLocation(fresh.order, current)) {
+          if (!sameButClient(fresh.order, current)) {
             return res.status(409).json({ error: 'Cette commande vient d’être modifiée par ailleurs : rechargez la page, puis recommencez.' });
           }
-          next.location = fresh.order.location;
+          for (const field of CLIENT_FIELDS) next[field] = fresh.order[field];
           saved = await saveIfUnchanged(row.id, next, fresh.row.enc);
         }
         if (!saved) return res.status(409).json({ error: 'Cette commande vient d’être modifiée par ailleurs : rechargez la page, puis recommencez.' });

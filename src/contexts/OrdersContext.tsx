@@ -61,6 +61,14 @@ export type Order = {
   paid_via?: PayMethod | null;
   /** Livreur choisi par l'équipe. Jamais attribué automatiquement. */
   courier?: { id: string; name: string } | null;
+  /** Arrivée estimée, réglée par l'équipe : dite au client (« arrive dans ~N min ») tant que la commande est en route. */
+  eta_at?: string | null;
+  /** Transport montré au client dans son suivi ; absent : son application le déduit du pays. */
+  transport?: 'moto' | 'avion' | 'bateau' | null;
+  /** Note du client pour le livreur, modifiable par lui jusqu'au départ de la commande. */
+  courier_note?: { text: string; at: string } | null;
+  /** Avis du client sur la livraison, donné une fois la commande livrée. */
+  review?: { stars: number; comment: string; at: string } | null;
   /** International : aéroport d'arrivée, où le client récupère sa commande. */
   airport?: string;
   /** International : choix fait sur cette commande (sinon, le réglage général du GP s'applique). */
@@ -81,7 +89,7 @@ export type PayMethod = 'orange_money' | 'wave' | 'virement' | 'carte';
 export type Courier = { id: string; name: string; phone: string };
 /** Le GP (transit international) et nos livreurs. Réservé aux comptes autorisés. */
 export type Logistics = { gp: { name: string; whatsapp: string }; gpDelivery: 'aeroport' | 'domicile'; gpCountries: string[]; couriers: Courier[] };
-export type OrderPatch = { status?: OrderStatus; paid?: boolean; via?: PayMethod; courier_id?: string | null; airport?: string; delivery?: 'aeroport' | 'domicile'; gp_notified?: boolean; notified_via?: 'whatsapp' | 'email'; stage?: string };
+export type OrderPatch = { status?: OrderStatus; paid?: boolean; via?: PayMethod; courier_id?: string | null; eta_min?: number | null; transport?: 'moto' | 'avion' | 'bateau' | null; airport?: string; delivery?: 'aeroport' | 'domicile'; gp_notified?: boolean; notified_via?: 'whatsapp' | 'email'; stage?: string };
 
 /** Ligne d'un panier en cours, chiffrée par la tour d'après le catalogue publié. */
 export type CartLine = {

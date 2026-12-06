@@ -29,3 +29,15 @@ export function sameButLocation(a, b) {
   const { location: _b, ...restB } = b ?? {};
   return canon(restA) === canon(restB);
 }
+
+/**
+ * Champs écrits par le client lui-même, sans l'équipe : la position du téléphone, la note pour le
+ * livreur et l'avis après livraison. Une écriture de l'équipe faite au même moment les reprend.
+ */
+export const CLIENT_FIELDS = ['location', 'courier_note', 'review'];
+
+/** Même commande, champs du client mis à part. */
+export function sameButClient(a, b) {
+  const strip = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => !CLIENT_FIELDS.includes(k)));
+  return canon(strip(a)) === canon(strip(b));
+}

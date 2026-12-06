@@ -1,6 +1,6 @@
 // Écritures concurrentes d'une commande : empreinte du bloc chiffré et comparaison hors position.
 import assert from 'node:assert/strict';
-import { stampOf, sameButLocation } from '../shared/stamp.js';
+import { stampOf, sameButLocation, sameButClient } from '../shared/stamp.js';
 
 let passed = 0;
 const test = (name, fn) => {
@@ -42,6 +42,16 @@ test('statut changé par l’équipe → commande différente', () => {
 
 test('champ ajouté (livreur) → commande différente', () => {
   assert.ok(!sameButLocation(order, { ...order, courier: { id: 'l-1', name: 'Moussa' } }));
+});
+
+test('note pour le livreur et avis écrits par le client → même commande pour l’équipe', () => {
+  assert.ok(sameButClient(order, { ...order, courier_note: { text: 'Portail bleu', at: 'x' } }));
+  assert.ok(sameButClient(order, { ...order, review: { stars: 5, comment: '', at: 'x' }, location: { lat: 1, lng: 1 } }));
+});
+
+test('changement de l’équipe (arrivée estimée, transport) → commande différente', () => {
+  assert.ok(!sameButClient(order, { ...order, eta_at: '2026-12-06T12:00:00Z' }));
+  assert.ok(!sameButClient(order, { ...order, transport: 'moto' }));
 });
 
 console.log(`\n${passed}/${passed} tests réussis`);

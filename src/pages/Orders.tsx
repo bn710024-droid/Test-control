@@ -91,6 +91,7 @@ function courierMessage(o: Order) {
     o.customer.phone ? `Téléphone du client : ${o.customer.phone}` : 'Téléphone du client : non renseigné',
     `Adresse : ${destinationOf(o) || 'à préciser'}`,
     o.location ? `Position du téléphone : ${pinLink(o.location)}` : 'Position du téléphone : non partagée — appeler le client pour se faire guider.',
+    o.courier_note?.text ? `Note du client pour le livreur : ${o.courier_note.text}` : false,
     '',
     'À livrer :',
     ...o.lines.map((l) => `• ${l.name} — ${qtyText(l)}`),
@@ -100,6 +101,20 @@ function courierMessage(o: Order) {
   ]
     .filter((line) => line !== false)
     .join('\n');
+}
+
+/** Arrivée estimée proposée à l'équipe, en minutes à partir de maintenant. */
+const ETA_CHOICES = [10, 15, 20, 30, 45, 60, 90, 120];
+const TRANSPORT_LABEL = { moto: 'Moto', avion: 'Avion', bateau: 'Bateau' } as const;
+
+/** Arrivée estimée, en clair : ce que voit le client tant que la commande est en route. */
+function etaText(o: Order) {
+  const at = o.eta_at ? Date.parse(o.eta_at) : NaN;
+  if (!Number.isFinite(at)) return 'Non indiquée : le client ne voit pas d’heure d’arrivée.';
+  const time = new Date(at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const left = Math.ceil((at - Date.now()) / 60000);
+  if (left <= 0) return `Prévue vers ${time}, heure passée : le client ne la voit plus.`;
+  return o.status === 'expediee' ? `Vers ${time} · le client voit « arrive dans ~${left} min »` : `Vers ${time} · le client la verra une fois la commande partie`;
 }
 
 /** Les statuts portent partout le nom qu'ils ont dans l'application d'achat. */
@@ -646,6 +661,66 @@ function OrderSheet({ order: o, onClose }: { order: Order | null; onClose: () =>
                 </dd>
               </div>
             )}
+            {o.type !== 'pro' && o.courier && (o.status === 'preparation' || o.status === 'expediee') && (
+              <div className="flex min-h-[58px] items-center justify-between gap-3 py-2" data-bloc="arrivee">
+                <dt className="min-w-0">
+                  <span className="block text-[14px] font-bold">Arrivée estimée</span>
+                  <span className="tabular block text-[12.5px] leading-[17px] text-fg-faint">{etaText(o)}</span>
+                </dt>
+                {canEdit && (
+                  <dd className="shrink-0">
+                    <select
+                      aria-label="Arrivée estimée chez le client"
+                      value=""
+                      disabled={!!busy}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (!v) return;
+                        run('eta', { eta_min: v === 'aucune' ? null : Number(v) }, v === 'aucune' ? 'Arrivée estimée effacée' : `Arrivée estimée dans ${v} min`);
+                      }}
+                      className="h-11 max-w-[200px] rounded-full border border-line-strong bg-white/[0.06] px-3.5 text-[14.5px] font-bold text-fg outline-none focus:border-leaf"
+                    >
+                      <option value="">{o.eta_at ? 'Changer…' : 'Indiquer…'}</option>
+                      {ETA_CHOICES.map((m) => (
+                        <option key={m} value={m}>
+                          Dans {m} min
+                        </option>
+                      ))}
+                      {o.eta_at && <option value="aucune">Effacer</option>}
+                    </select>
+                  </dd>
+                )}
+              </div>
+            )}
+            <div className="flex min-h-[58px] items-center justify-between gap-3 py-2" data-bloc="transport">
+              <dt className="min-w-0">
+                <span className="block text-[14px] font-bold">Transport montré au client</span>
+                <span className="block text-[12.5px] leading-[17px] text-fg-faint">{o.transport ? 'Choisi par l’équipe.' : 'Automatique : moto au Sénégal, avion ailleurs, bateau pour les conteneurs.'}</span>
+              </dt>
+              <dd className="shrink-0 text-right text-[14px] font-semibold">
+                {canEdit ? (
+                  <select
+                    aria-label="Transport montré au client"
+                    value={o.transport ?? ''}
+                    disabled={!!busy}
+                    onChange={(e) => {
+                      const v = (e.target.value || null) as Order['transport'];
+                      run('transport', { transport: v }, v ? `Transport montré : ${TRANSPORT_LABEL[v]}` : 'Transport automatique');
+                    }}
+                    className="h-11 max-w-[200px] rounded-full border border-line-strong bg-white/[0.06] px-3.5 text-[14.5px] font-bold text-fg outline-none focus:border-leaf"
+                  >
+                    <option value="">Automatique</option>
+                    <option value="moto">Moto</option>
+                    <option value="avion">Avion</option>
+                    <option value="bateau">Bateau</option>
+                  </select>
+                ) : o.transport ? (
+                  TRANSPORT_LABEL[o.transport]
+                ) : (
+                  'Automatique'
+                )}
+              </dd>
+            </div>
             {zone === 'international' && !door && (
               <div className="flex min-h-[52px] items-center justify-between gap-4 py-1.5">
                 <dt className="shrink-0 text-[13px] text-fg-dim">Aéroport d’arrivée</dt>
@@ -738,6 +813,26 @@ function OrderSheet({ order: o, onClose }: { order: Order | null; onClose: () =>
               <strong className="text-fg">Précisions du client : </strong>
               {o.note}
             </p>
+          )}
+          {o.courier_note?.text && (
+            <p className="mt-3 rounded-2xl bg-black/25 px-3.5 py-3 text-[13.5px] leading-5 text-fg-dim" data-bloc="note-livreur">
+              <strong className="text-fg">Note du client pour le livreur : </strong>
+              {o.courier_note.text}
+              <span className="mt-1 block text-[12px] text-fg-faint">Écrite le {dateTime(o.courier_note.at)} · jointe au message de la course</span>
+            </p>
+          )}
+          {o.review && (
+            <div className="mt-3 rounded-2xl bg-black/25 px-3.5 py-3" data-bloc="avis">
+              <p className="text-[13.5px] font-bold text-fg">
+                Avis du client sur la livraison :{' '}
+                <span className="text-star" aria-label={`${o.review.stars} étoile${o.review.stars > 1 ? 's' : ''} sur 5`}>
+                  {'★'.repeat(o.review.stars)}
+                  <span className="text-fg-faint">{'★'.repeat(5 - o.review.stars)}</span>
+                </span>
+              </p>
+              {o.review.comment && <p className="mt-1 text-[13.5px] leading-5 text-fg-dim">« {o.review.comment} »</p>}
+              <p className="mt-1 text-[12px] text-fg-faint">Donné le {dateTime(o.review.at)}</p>
+            </div>
           )}
           <p className="mt-3 text-[12.5px] leading-[18px] text-fg-faint">
             {o.type === 'pro' ? 'Professionnels : le paiement se règle par contrat, hors de l’application ; il peut être pointé ici pour mémoire. ' : 'Pas de crédit : le paiement reçu confirme la commande. '}
