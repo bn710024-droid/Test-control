@@ -10,7 +10,7 @@ import { CountryChips } from '../components/CountryChips';
 import { ApiError, messageOf } from '../lib/api';
 import { MONTHS, ago, amount, count, dateTime, kgText, money, normalize, plural } from '../lib/format';
 import { cx } from '../lib/ui';
-import { PRO_STAGES, clientNotice, proStageLabel, proStageOf, type ProStage } from '../../shared/orders.js';
+import { PRO_STAGES, clientNotice, orderMoveOf, proStageLabel, proStageOf, type ProStage } from '../../shared/orders.js';
 import { countryName, isCountryCode } from '../../shared/catalog.js';
 import { ACTIVITY, Kpi, Refresh, Row, contactLink, nameInitials } from './ordersKit';
 import { ClientCart } from './Carts';
@@ -502,7 +502,7 @@ function OrderSheet({ order: o, onClose }: { order: Order | null; onClose: () =>
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
-  const [sure, setSure] = useState<'cancel' | 'delete' | null>(null);
+  const [sure, setSure] = useState<'cancel' | 'delete' | `back:${string}` | null>(null);
   const [airport, setAirport] = useState('');
 
   const id = o?.id;
@@ -844,30 +844,34 @@ function OrderSheet({ order: o, onClose }: { order: Order | null; onClose: () =>
           <h3 className="mt-5 font-display text-[18px] font-semibold">Statut</h3>
           <p className="text-[12.5px] leading-[18px] text-fg-faint">
             {o.type === 'pro' ? 'Le parcours d’une demande professionnelle, du premier contact à la livraison.' : 'Les six statuts de l’application d’achat, de la commande à la réception.'}
-            {canEdit ? ' Touchez une ligne pour l’appliquer.' : ''}
+            {canEdit ? ' Une étape à la fois : touchez l’étape suivante, ou celle d’avant pour corriger une erreur.' : ''}
           </p>
           <ul className="mt-2 divide-y divide-line" aria-label="Statut de la commande">
             {(o.type === 'pro'
               ? PRO_STAGES.map((st) => {
                   const entry = (o.history ?? []).filter((h) => proStageOf(h) === st.id).pop();
-                  return { id: st.id as string, label: st.label, meaning: PRO_MEANING[st.id], client: CLIENT_LABEL.pro[st.status], on: proStageOf(o) === st.id, blocked: false, patch: { stage: st.id } as OrderPatch, entry, cancel: st.id === 'annulee' };
+                  // Une étape à la fois : seules l'étape suivante, l'étape d'avant et « Sans suite » se touchent.
+                  const move = orderMoveOf(o, st.id);
+                  return { id: st.id as string, label: st.label, meaning: PRO_MEANING[st.id], client: CLIENT_LABEL.pro[st.status], on: proStageOf(o) === st.id, blocked: !move, back: move === 'back', patch: { stage: st.id } as OrderPatch, entry, cancel: st.id === 'annulee' };
                 })
               : ALL_STATUS.map((id) => {
                   const entry = (o.history ?? []).filter((h) => h.status === id).pop();
                   // Pas de crédit : sans paiement reçu, la commande reste en attente (ou s'annule).
-                  const blocked = id === 'attente' ? !!o.paid_at : id !== 'annulee' && !o.paid_at;
-                  return { id: id as string, label: STATUS[id].label, meaning: meaningOf(o, id), client: CLIENT_LABEL.particulier[id], on: o.status === id, blocked, patch: { status: id } as OrderPatch, entry, cancel: id === 'annulee' };
+                  // Une étape à la fois : seules l'étape suivante, l'étape d'avant et l'annulation se touchent.
+                  const move = orderMoveOf(o, id);
+                  const blocked = !move || (id === 'attente' ? !!o.paid_at : id !== 'annulee' && !o.paid_at);
+                  return { id: id as string, label: STATUS[id].label, meaning: meaningOf(o, id), client: CLIENT_LABEL.particulier[id], on: o.status === id, blocked, back: move === 'back', patch: { status: id } as OrderPatch, entry, cancel: id === 'annulee' };
                 })
             ).map((row) => {
               const reached = row.entry?.at ?? (row.on ? o.status_at : null);
-              const confirming = row.cancel && sure === 'cancel' && !row.on;
+              const confirming = (row.cancel && sure === 'cancel' && !row.on) || (row.back && sure === `back:${row.id}`);
               const body = (
                 <>
                   <span className={cx('grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 text-[12px] font-extrabold leading-none', row.on ? (row.cancel ? 'border-danger bg-danger text-bg-deep' : 'border-leaf bg-leaf text-on-leaf') : reached ? 'border-leaf text-leaf' : 'border-line-strong text-transparent')}>
                     ✓
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className={cx('block text-[14.5px] leading-5', row.on ? 'font-extrabold' : 'font-bold', confirming && 'text-danger')}>{confirming ? (o.type === 'pro' ? 'Toucher encore pour classer sans suite' : 'Toucher encore pour annuler la commande') : row.label}</span>
+                    <span className={cx('block text-[14.5px] leading-5', row.on ? 'font-extrabold' : 'font-bold', confirming && 'text-danger')}>{confirming ? (row.back ? `Toucher encore pour revenir à « ${row.label} »` : o.type === 'pro' ? 'Toucher encore pour classer sans suite' : 'Toucher encore pour annuler la commande') : row.back && canEdit ? `${row.label} · revenir à cette étape` : row.label}</span>
                     <span className="block text-[12.5px] leading-[17px] text-fg-dim">{row.meaning}</span>
                     <span className="block text-[12px] leading-[17px] text-fg-faint">
                       Le client voit « {row.client} »{reached ? ` · ${dateTime(reached)}` : ''}
@@ -884,7 +888,12 @@ function OrderSheet({ order: o, onClose }: { order: Order | null; onClose: () =>
                       type="button"
                       disabled={busy !== null || row.blocked}
                       aria-label={`Appliquer le statut ${row.label}`}
-                      onClick={() => (row.cancel && sure !== 'cancel' ? setSure('cancel') : run('status', row.patch, `${o.type === 'pro' ? 'Demande' : 'Commande'} ${o.number} : ${row.label.toLowerCase()}`))}
+                      onClick={() => {
+                        // Annuler, ou revenir en arrière : un second appui confirme.
+                        if (row.cancel && sure !== 'cancel') return setSure('cancel');
+                        if (row.back && sure !== `back:${row.id}`) return setSure(`back:${row.id}`);
+                        run('status', row.patch, `${o.type === 'pro' ? 'Demande' : 'Commande'} ${o.number} : ${row.back ? `retour à « ${row.label.toLowerCase()} »` : row.label.toLowerCase()}`);
+                      }}
                       className="row-tap flex min-h-[60px] w-full items-center gap-3 rounded-xl py-2 text-left disabled:opacity-40"
                     >
                       {body}
@@ -952,8 +961,8 @@ function OrderSheet({ order: o, onClose }: { order: Order | null; onClose: () =>
             );
           })()}
           <p className="mt-2 text-[12.5px] leading-[18px] text-fg-faint">
-            Le message ne part pas tout seul : aucun service d’envoi (WhatsApp professionnel, SMS, e-mail) n’est relié, et l’application d’achat ne lit pas encore le suivi. Le bouton ouvre
-            le message déjà écrit ; il reste à l’envoyer.
+            Le client voit chaque statut dans son application, de lui-même. Le message, lui, ne part pas tout seul : aucun service d’envoi (WhatsApp professionnel, SMS, e-mail)
+            n’est relié. Le bouton ouvre le message déjà écrit ; il reste à l’envoyer.
           </p>
 
           {canEdit ? (
@@ -1365,12 +1374,12 @@ function StatusCard({ order: o, busy, onOpen, onChange }: { order: Order; busy: 
               >
                 {pro
                   ? PRO_FLOW.map((id) => (
-                      <option key={id} value={id}>
+                      <option key={id} value={id} disabled={id !== stage && !orderMoveOf(o, id)}>
                         {proStageLabel(id)}
                       </option>
                     ))
                   : FLOW.map((id) => (
-                      <option key={id} value={id} disabled={id === 'attente'}>
+                      <option key={id} value={id} disabled={id === 'attente' || (id !== o.status && !orderMoveOf(o, id))}>
                         {id === 'livree' ? 'Livrée · reçue' : STATUS[id].label}
                       </option>
                     ))}

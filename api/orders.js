@@ -7,7 +7,7 @@ import { stampOf, sameButClient, CLIENT_FIELDS } from '../shared/stamp.js';
 import { receiveCart, listCarts, updateCart, removeCart } from './_carts.js';
 import { resolveOffer, parseRules, isCountryCode } from '../shared/catalog.js';
 import { isRequestStatus, requestKey, requestStatusLabel } from '../shared/requests.js';
-import { clientNotice, isSenegal, PRO_STAGES, isProStage, proStageOf, proStageFromStatus, proStageLabel, statusOfProStage } from '../shared/orders.js';
+import { clientNotice, isSenegal, PRO_STAGES, isProStage, proStageOf, proStageFromStatus, proStageLabel, statusOfProStage, moveOf, PRO_FLOW, RETAIL_FLOW, reopenStageOf, restoreStatusOf } from '../shared/orders.js';
 
 /**
  * Espace commandes.
@@ -328,6 +328,10 @@ function minutesLeft(etaAt, now = Date.now()) {
   if (!Number.isFinite(at) || at <= now) return 0;
   return Math.min(240, Math.max(1, Math.ceil((at - now) / 60000)));
 }
+
+/** Passage refusé : une commande avance d'une étape à la fois. */
+const jumpRefused = (from, to) =>
+  `Passage impossible de « ${from} » à « ${to} » : une commande avance d’une étape à la fois, et ne revient que d’une seule étape. Rechargez la page si elle a changé entre-temps.`;
 
 const FREQUENCIES = ['hebdomadaire', 'mensuelle', 'ponctuelle'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -840,6 +844,8 @@ export default async function handler(req, res) {
 
       const pro = current.type === 'pro';
       const stageBefore = pro ? proStageOf(current) : null;
+      // Passage demandé (étape suivante, retour d'une étape, annulation, rétablissement).
+      let move = null;
       let stage = stageBefore;
 
       if (pro) {
@@ -862,12 +868,13 @@ export default async function handler(req, res) {
         if (wanted === undefined && body.status !== undefined) {
           if (!STATUSES.includes(body.status)) return refuse('Statut inconnu.');
           // Rouvrir une demande classée sans suite : elle reprend à l'étape où elle s'était arrêtée.
-          const last = [...(current.history ?? [])].reverse().find((h) => isProStage(h.stage) && h.stage !== 'annulee');
-          wanted = body.status === 'attente' ? (last?.stage ?? 'interet') : proStageFromStatus(body.status);
+          wanted = body.status === 'attente' && stageBefore === 'annulee' ? reopenStageOf(current) : proStageFromStatus(body.status);
         }
         if (wanted !== undefined) {
           if (!isProStage(wanted)) return refuse('Étape inconnue.');
           if (wanted !== stageBefore) {
+            move = moveOf(PRO_FLOW, stageBefore, wanted, reopenStageOf(current));
+            if (!move) return refuse(jumpRefused(proStageLabel(stageBefore), proStageLabel(wanted)));
             stage = wanted;
             next.stage = stage;
             next.status = statusOfProStage(stage);
@@ -911,6 +918,8 @@ export default async function handler(req, res) {
             return refuse('Pas de commande sans paiement : pointez d’abord le paiement reçu.');
           }
           if (wanted !== next.status) {
+            move = moveOf(RETAIL_FLOW, next.status, wanted, restoreStatusOf(next));
+            if (!move) return refuse(jumpRefused(STATUS_LABEL[next.status], STATUS_LABEL[wanted]));
             next.status = wanted;
             next.status_at = now;
             changes.push(STATUS_LABEL[wanted]);
@@ -921,7 +930,17 @@ export default async function handler(req, res) {
       // Chaque changement de statut (ou d'étape) est daté dans l'historique de la commande.
       if (pro ? stage !== stageBefore : next.status !== before) {
         const past = Array.isArray(current.history) && current.history.length > 0 ? current.history : [{ status: before, ...(pro ? { stage: stageBefore } : null), at: current.status_at }];
-        next.history = [...past, { status: next.status, ...(pro ? { stage } : null), at: now }].slice(-40);
+        const last = past[past.length - 1];
+        const lastStep = pro ? proStageOf(last) : last?.status;
+        const prior = past[past.length - 2];
+        if (move === 'back' && prior && (pro ? proStageOf(prior) : prior.status) === (pro ? stage : next.status) && lastStep === (pro ? stageBefore : before)) {
+          // Retour d'une étape : le passage fautif est retiré de l'historique, le client retrouve
+          // exactement l'étape d'avant, avec son heure.
+          next.history = past.slice(0, -1);
+          next.status_at = prior.at;
+        } else {
+          next.history = [...past, { status: next.status, ...(pro ? { stage } : null), at: now }].slice(-40);
+        }
       }
 
       // Client prévenu du statut en cours : le message a été ouvert depuis la fiche (WhatsApp ou
