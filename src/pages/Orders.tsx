@@ -89,7 +89,8 @@ function courierMessage(o: Order) {
     `TROPICAURA — course ${o.number}`,
     `Client : ${customerName(o)}`,
     o.customer.phone ? `Téléphone du client : ${o.customer.phone}` : 'Téléphone du client : non renseigné',
-    `Adresse : ${destinationOf(o) || 'à préciser'}`,
+    // Beaucoup de clients ne donnent pas d'adresse : la position du téléphone la remplace.
+    o.address.trim() ? `Adresse : ${destinationOf(o)}` : o.location ? 'Adresse : pas d’adresse, suivre la position ci-dessous.' : 'Adresse : pas d’adresse, appeler le client.',
     o.location ? `Position du téléphone : ${pinLink(o.location)}` : 'Position du téléphone : non partagée — appeler le client pour se faire guider.',
     o.courier_note?.text ? `Note du client pour le livreur : ${o.courier_note.text}` : false,
     '',

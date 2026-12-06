@@ -46,6 +46,8 @@ export const DEFAULT_RULES = {
   },
 };
 
+/** Proportion de photo plausible (largeur / hauteur). */
+const ratioOk = (r) => typeof r === 'number' && Number.isFinite(r) && r >= 0.1 && r <= 10;
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -168,7 +170,7 @@ function parseProduct(raw) {
     description: text(p.description),
     photo:
       typeof photo.url === 'string' && photo.url
-        ? { url: photo.url }
+        ? { url: photo.url, ...(ratioOk(photo.ratio) ? { ratio: photo.ratio } : null) }
         : { asset: text(photo.asset, p.id) },
     tint: HEX.test(text(p.tint)) ? text(p.tint) : DEFAULT_TINT,
     months: months.length > 0 ? months : [...ALL_MONTHS],
@@ -310,7 +312,9 @@ export function productToDoc(row) {
     category: str(row.category),
     origin: str(row.origin),
     description: str(row.description),
-    photo: row.photo_url ? { url: row.photo_url } : { asset: row.photo_asset || row.id },
+    // Photo envoyée : sa proportion (largeur / hauteur, mesurée au détourage) part avec elle,
+    // pour que l'application cadre et anime un nouveau produit comme ceux d'origine.
+    photo: row.photo_url ? { url: row.photo_url, ...(ratioOk(row.photo_ratio) ? { ratio: row.photo_ratio } : null) } : { asset: row.photo_asset || row.id },
     tint: HEX.test(str(row.tint)) ? row.tint : DEFAULT_TINT,
     months: (Array.isArray(row.months) ? row.months : []).filter((m) => isInt(m) && m >= 1 && m <= 12),
     available: row.available !== false,
