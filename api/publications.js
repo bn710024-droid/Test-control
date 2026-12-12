@@ -4,6 +4,7 @@ import { preflight, requireAdmin, optionalAdmin, readBody, log, serverError } fr
 import { loadSeals, stateOf, sealRows, unseal , spaceOf, rowSpace } from './_seal.js';
 import { tooMany } from './_limit.js';
 import { annonceState } from '../shared/orders.js';
+import { promotionsHandler } from './_promotions.js';
 
 /**
  * Publications de l'équipe.
@@ -286,6 +287,8 @@ async function removeFiles(urls) {
 export default async function handler(req, res) {
   if (preflight(req, res)) return;
   try {
+    // Promotions (remises, cadeaux, livraison offerte) : api/_promotions.js.
+    if (req.query?.promotions !== undefined) return await promotionsHandler(req, res);
     const [all, seals] = await Promise.all([
       supabase.from('publications').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: false }),
       loadSeals(),

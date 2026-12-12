@@ -17,6 +17,9 @@ export type OrderLine = {
   /** `null` : prix non fixé au moment de la commande — la ligne n'entre dans aucun total. */
   unit_price: number | null;
   total: number | null;
+  /** Prix avant remise, et la promotion qui l'a baissé. */
+  base_price?: number;
+  promo?: string;
 };
 
 export type Order = {
@@ -47,6 +50,13 @@ export type Order = {
   incoterm: 'EXW' | 'FOB' | null;
   subtotal: number;
   transport_cost: number;
+  /** Promotions retenues par la tour, cadeaux à joindre, remises et livraison offertes. */
+  promos?: { id: string; name: string; kind: 'remise' | 'cadeau' | 'livraison'; percent?: number }[];
+  gifts?: { promo_id: string; product_id: string; name: string; qty: number }[];
+  saved?: number;
+  transport_offered?: number;
+  /** Contrôle des prix à la réception : juste, en partie vérifié, ou écart à regarder. */
+  check?: { state: 'ok' | 'partiel' | 'ecart'; notes: string[]; unknown: number };
   total: number;
   unpriced: number;
   /** Devise de la commande (ISO 4217), envoyée par l'application ; absente : EUR. */

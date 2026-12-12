@@ -42,8 +42,9 @@ const TABS: Tab[] = [
   { to: '/produits', label: 'Produits', end: false, hint: 'Fiches, photos, commercialisation' },
   { to: '/prix', label: 'Prix', end: false, hint: 'Prix et disponibilités, en série' },
   { to: '/rayons', label: 'Rayons', end: false, hint: 'Les rayons du catalogue' },
-  { to: '/introuvables', label: 'Introuvables', end: false, hint: 'Demandes des clients' },
+  { to: '/promotions', label: 'Promotions', end: false, hint: 'Black Friday, cadeaux, livraison offerte' },
   { to: '/publications', label: 'Publications', end: false, hint: 'Vidéos, photos et annonces' },
+  { to: '/introuvables', label: 'Introuvables', end: false, hint: 'Demandes des clients' },
   { to: '/reglages', label: 'Réglages', end: false, hint: 'Compte, équipe, règles, publication' },
 ];
 
@@ -61,7 +62,7 @@ function useWidth() {
 /**
  * Une barre courte et ordonnée : les destinations de tous les jours dans la barre, le reste sous
  * « Plus », et l'espace commandes toujours à l'extrémité droite.
- *  - grand écran (1100 px et plus) : les six destinations ;
+ *  - grand écran : quatre à six destinations selon la largeur + « Plus » ;
  *  - en dessous : Contrôle, Produits, Prix + « Plus » ;
  *  - très petit téléphone (moins de 360 px) : Contrôle, Produits + « Plus ».
  */
@@ -70,7 +71,7 @@ function useNav() {
   const { pathname } = useLocation();
   const { to } = useSpace();
   const tabs = TABS.map((t) => ({ ...t, to: to(t.to) }));
-  const shown = width >= 1100 ? tabs.length : width >= 360 ? 3 : 2;
+  const shown = width >= 1400 ? 6 : width >= 1280 ? 5 : width >= 1100 ? 4 : width >= 360 ? 3 : 2;
   const more = tabs.slice(shown);
   return { home: to('/'), bar: tabs.slice(0, shown), more, moreActive: more.some((t) => pathname === t.to || pathname.startsWith(`${t.to}/`)) };
 }

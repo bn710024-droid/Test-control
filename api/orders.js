@@ -4,6 +4,7 @@ import { preflight, requireAdmin, optionalAdmin, readBody, log, serverError } fr
 import { tooMany } from './_limit.js';
 import { vaultSeal, vaultOpen, sealRows } from './_seal.js';
 import { stampOf, sameButClient, CLIENT_FIELDS } from '../shared/stamp.js';
+import { checkOrder, recountPromotions } from './_promotions.js';
 import { receiveCart, listCarts, updateCart, removeCart } from './_carts.js';
 import { resolveOffer, parseRules, isCountryCode } from '../shared/catalog.js';
 import { isRequestStatus, requestKey, requestStatusLabel } from '../shared/requests.js';
@@ -466,7 +467,14 @@ async function receive(req, body, res) {
   if (findError) throw findError;
   if (existing) return res.status(200).json({ ok: true, reference: order.number, duplicate: true });
 
+  // Prix, cadeaux et livraison offerte refaits par la tour : un écart est signalé à l'équipe.
+  const control = await checkOrder(order, body);
+  if (control) {
+    const { saved, transport_offered: offered, ...rest } = control;
+    Object.assign(order, rest, saved > 0 ? { saved } : null, offered > 0 ? { transport_offered: offered } : null);
+  }
   await save(id, order);
+  await recountPromotions((order.promos ?? []).map((p) => p.id), loadAll);
   return res.status(201).json({ ok: true, reference: order.number });
 }
 
@@ -1016,6 +1024,8 @@ export default async function handler(req, res) {
         }
         if (!saved) return res.status(409).json({ error: 'Cette commande vient d’être modifiée par ailleurs : rechargez la page, puis recommencez.' });
         await log(admin, 'update', 'order', row.id, `Commande ${current.number} : ${changes.join(', ')}`);
+        // Annulée (ou rétablie) : elle rend (ou reprend) sa place dans les promotions limitées.
+        if ((next.status === 'annulee') !== (current.status === 'annulee')) await recountPromotions((current.promos ?? []).map((p) => p.id), loadAll);
       }
       return res.status(200).json({ ...next, id: row.id, received_at: row.received_at, delivery_mode: deliveryMode(next, (await loadLogistics()).gpDelivery) });
     }
@@ -1051,6 +1061,7 @@ export default async function handler(req, res) {
       const { error: removeError } = await supabase.from('orders').delete().eq('id', row.id);
       if (removeError) throw removeError;
       await log(admin, 'delete', 'order', row.id, `Commande ${current?.number ?? ''} supprimée définitivement`);
+      await recountPromotions((current?.promos ?? []).map((p) => p.id), loadAll);
       return res.status(200).json({ ok: true });
     }
 

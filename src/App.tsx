@@ -23,6 +23,7 @@ const ProductEditor = lazyScreen(() => import('./pages/ProductEditor'));
 const Prices = lazyScreen(() => import('./pages/Prices'));
 const Categories = lazyScreen(() => import('./pages/Categories'));
 const Settings = lazyScreen(() => import('./pages/Settings'));
+const Promotions = lazyScreen(() => import('./pages/Promotions'));
 const Publications = lazyScreen(() => import('./pages/Publications'));
 const Requests = lazyScreen(() => import('./pages/Requests'));
 // L'espace commandes : un univers à part, avec son cadre et ses trois pages.
@@ -188,6 +189,7 @@ const router = createHashRouter([
       { path: 'prix', element: later(<Prices />) },
       { path: 'rayons', element: later(<Categories />) },
       { path: 'introuvables', element: later(<Requests />) },
+      { path: 'promotions', element: later(<Promotions />) },
       { path: 'publications', element: later(<Publications />) },
       { path: 'reglages', element: later(<Settings />) },
       { path: 'commandes', element: later(<OrdersList />) },

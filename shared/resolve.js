@@ -17,6 +17,7 @@ import { currencyOf, packsFor } from './zones.js';
 import { PRO_GROUPS, proGroupOf } from './pro.js';
 import { transportZoneIdOf } from './transport.js';
 import { SHOW_ALL_PRODUCTS } from './flags.js';
+import { promoInCountry } from './promotions.js';
 
 export const LANGS = ['fr', 'en', 'nl', 'ar'];
 export const langOf = (v) => (LANGS.includes(String(v ?? '').toLowerCase()) ? String(v).toLowerCase() : 'fr');
@@ -105,5 +106,6 @@ export function resolveDocument(doc, { space, country, lang, all = SHOW_ALL_PROD
     products,
     categories: (doc.categories ?? []).filter((c) => used.has(c.id)),
     campaigns: (doc.campaigns ?? []).filter((c) => c.id === null || visible.has(c.id)),
+    ...(pro ? null : { promotions: (doc.promotions ?? []).filter((p) => promoInCountry(p, code)) }),
   };
 }

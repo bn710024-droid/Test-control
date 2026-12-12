@@ -791,13 +791,38 @@ function OrderSheet({ order: o, onClose }: { order: Order | null; onClose: () =>
                   <span className="block text-[12.5px] text-fg-faint">
                     {qtyText(l)}
                     {l.unit_price !== null ? ` × ${amount(l.unit_price, o.currency)}` : ''}
+                    {l.base_price ? ` au lieu de ${amount(l.base_price, o.currency)} · ${l.promo}` : ''}
                   </span>
                 </span>
                 <span className={cx('tabular shrink-0 text-[14.5px] font-extrabold', l.total === null && 'text-[12.5px] text-star')}>{l.total === null ? 'Prix à confirmer' : amount(l.total, o.currency)}</span>
               </li>
             ))}
+            {(o.gifts ?? []).map((g) => (
+              <li key={`${g.promo_id}-${g.product_id}`} className="flex items-baseline justify-between gap-3 py-2.5">
+                <span className="min-w-0">
+                  <span className="block truncate text-[14.5px] font-bold">{g.name}</span>
+                  <span className="block text-[12.5px] text-fg-faint">
+                    {g.qty} à joindre au colis · {o.promos?.find((p) => p.id === g.promo_id)?.name}
+                  </span>
+                </span>
+                <span className="shrink-0 text-[14.5px] font-extrabold text-leaf">Offert</span>
+              </li>
+            ))}
           </ul>
+          {o.check?.state === 'ecart' && (
+            <div className="mb-3 mt-2">
+              <Notice tone="danger" title="Écart de prix : à vérifier avant d’encaisser">
+                {o.check.notes.map((n) => (
+                  <span key={n} className="block">
+                    {n}
+                  </span>
+                ))}
+              </Notice>
+            </div>
+          )}
           <dl className="mt-1 border-t border-line-strong pt-1">
+            {!!o.saved && <Row label="Remises accordées">−{amount(o.saved, o.currency)}</Row>}
+            {!!o.transport_offered && <Row label="Transport">Offert, au lieu de {amount(o.transport_offered, o.currency)}</Row>}
             {o.incoterm && <Row label="Incoterm">{o.incoterm}</Row>}
             {o.transport_cost > 0 && <Row label="Transport">{amount(o.transport_cost, o.currency)}</Row>}
             <Row label={o.unpriced > 0 ? 'Total des lignes chiffrées' : 'Total'}>

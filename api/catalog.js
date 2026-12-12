@@ -8,6 +8,7 @@ import { toAppDocument } from '../shared/catalog-v2.js';
 import { resolveDocument } from '../shared/resolve.js';
 import { publishedPayments } from '../shared/payments.js';
 import { transportZonesOf } from '../shared/transport.js';
+import { livePromotions } from './_promotions.js';
 
 /**
  * Catalogue publié — lecture publique, sans authentification.
@@ -139,6 +140,8 @@ export default async function handler(req, res) {
         ? gpRow.value.countries.filter((c) => isCountryCode(c) && (!asked || c === asked)).map((country) => ({ country, options: [option] }))
         : [];
       const appDoc = toAppDocument(doc, { demoIds, gp });
+      // Promotions en cours (particuliers seulement) ; celles à venir ne sont pas dévoilées.
+      if (space === 'b2c') appDoc.promotions = await livePromotions(appDoc, seals);
       // `pays` (site web) : le catalogue déjà calculé pour ce pays — prix, devise, emballages,
       // offres pro. L'application, elle, lit le document sans pays et calcule de son côté.
       if (asked) return res.status(200).json(resolveDocument(appDoc, { space, country: asked, lang: req.query?.lang }));
