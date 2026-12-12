@@ -20,19 +20,19 @@ const doc = {
 };
 
 t('Sénégal : F CFA, seul le baobab (Sachet Sénégal), rayons et annonces filtrés', () => {
-  const r = resolveDocument(doc, { space: 'b2c', country: 'sn', lang: 'fr' });
+  const r = resolveDocument(doc, { space: 'b2c', country: 'sn', lang: 'fr', all: false });
   assert.deepEqual(r.resolved, { space: 'b2c', country: 'SN', currency: 'XOF', lang: 'fr', transport: { zone: 'sn', label: 'Sénégal', fee: 1000, currency: 'XOF', home: true } });
   assert.deepEqual(r.products.map((p) => [p.id, p.price, p.currency, p.formats.map((f) => f.id)]), [['baobab', 2500, 'XOF', ['sachet-sn']]]);
   assert.deepEqual(r.categories.map((c) => c.id), ['transformes']);
   assert.deepEqual(r.campaigns, [{ id: null }]);
 });
 t('France : €, baobab et ananas séché ; produit frais éteint et produit masqué absents', () => {
-  const r = resolveDocument(doc, { space: 'b2c', country: 'FR', lang: 'xx' });
+  const r = resolveDocument(doc, { space: 'b2c', country: 'FR', lang: 'xx', all: false });
   assert.equal(r.resolved.lang, 'fr');
   assert.deepEqual(r.products.map((p) => [p.id, p.price]), [['baobab', 3.9], ['ananas-seche', 2.9]]);
 });
 t('États-Unis : aucun prix en $, rien', () => {
-  assert.equal(resolveDocument(doc, { space: 'b2c', country: 'US' }).products.length, 0);
+  assert.equal(resolveDocument(doc, { space: 'b2c', country: 'US', all: false }).products.length, 0);
 });
 const pro = { countries: { mode: 'all', list: [] }, offers: [
   { mode: 'avion', unit: 'kg', min: 500, step: 500, max: null, groups: { eu: { currency: 'EUR', EXW: 2, FOB: 2.5 }, af: { currency: 'XOF', EXW: 1500, FOB: null } }, exceptions: [{ countries: ['DE'], offered: false, currency: 'EUR', EXW: null, FOB: null }] },
@@ -42,7 +42,24 @@ t('Pros : FR € (avion ≠ bateau), MA F CFA, DE sans avion, US rien', () => {
   assert.deepEqual(proOffersIn(pro, 'FR').map((o) => [o.mode, o.currency, o.EXW]), [['avion', 'EUR', 2], ['bateau', 'EUR', 1.2]]);
   assert.deepEqual(proOffersIn(pro, 'MA').map((o) => [o.mode, o.currency, o.EXW, o.FOB]), [['avion', 'XOF', 1500, null]]);
   assert.deepEqual(proOffersIn(pro, 'DE').map((o) => o.mode), ['bateau']);
-  const r = resolveDocument({ products: [{ id: 'm', available: true, category: 'x', pro }], categories: [{ id: 'x' }], campaigns: [] }, { space: 'b2b', country: 'US' });
+  const r = resolveDocument({ products: [{ id: 'm', available: true, category: 'x', pro }], categories: [{ id: 'x' }], campaigns: [] }, { space: 'b2b', country: 'US', all: false });
   assert.equal(r.products.length, 0);
+});
+// Phase de test (SHOW_ALL_PRODUCTS) : tout est publié, aucun prix inventé.
+t('Tout le catalogue, Sénégal : produits sans prix présents à prix null, masqué toujours absent', () => {
+  const r = resolveDocument(doc, { space: 'b2c', country: 'SN', all: true });
+  assert.deepEqual(r.products.map((p) => [p.id, p.price, p.currency]), [['baobab', 2500, 'XOF'], ['ananas-seche', null, 'XOF'], ['pomme', null, 'XOF']]);
+});
+t('Tout le catalogue, produit réservé à un autre pays : visible', () => {
+  const only = { ...doc, products: [{ ...doc.products[0], visibility: { mode: 'pays', countries: ['FR'] } }] };
+  assert.equal(resolveDocument(only, { space: 'b2c', country: 'SN', all: true }).products.length, 1);
+});
+t('Tout le catalogue, pros US : mêmes offres, prix null, en $ (rien de converti)', () => {
+  const r = resolveDocument({ products: [{ id: 'm', available: true, category: 'x', pro }], categories: [{ id: 'x' }], campaigns: [] }, { space: 'b2b', country: 'US', all: true });
+  assert.deepEqual(r.products[0].offers.map((o) => [o.mode, o.currency, o.EXW, o.FOB]), [['avion', 'USD', null, null], ['bateau', 'USD', null, null]]);
+});
+t('Tout le catalogue, pros FR : les vrais prix restent', () => {
+  const r = resolveDocument({ products: [{ id: 'm', available: true, category: 'x', pro }], categories: [{ id: 'x' }], campaigns: [] }, { space: 'b2b', country: 'FR', all: true });
+  assert.deepEqual(r.products[0].offers.map((o) => [o.mode, o.EXW]), [['avion', 2], ['bateau', 1.2]]);
 });
 console.log(`\n${n} vérifications réussies`);

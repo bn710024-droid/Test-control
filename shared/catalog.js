@@ -10,6 +10,7 @@ import { CURRENCIES, CURRENCY_SIGN } from './zones.js';
  */
 
 import { proToDoc } from './pro.js';
+import { SHOW_ALL_PRODUCTS } from './flags.js';
 
 export const SCHEMA_VERSION = 1;
 export const DEFAULT_TINT = '#7AAA2C';
@@ -341,7 +342,7 @@ export function buildDocument({ products, categories, rules, updatedAt, proHidde
   // à d'autres pays en sont retirés. Sans pays, tout est publié avec la zone de chaque produit.
   const rows = (products || [])
     .filter((p) => !p.archived)
-    .filter((p) => !country || zoneAllows(zones?.[p.id], country))
+    .filter((p) => !country || SHOW_ALL_PRODUCTS || zoneAllows(zones?.[p.id], country))
     .sort(bySort);
   // Rayons masqués aux grossistes et importateurs : aucune offre professionnelle n'est publiée.
   const hidden = new Set(proHidden || []);
