@@ -1,3 +1,4 @@
+import { pushToAccount } from './_push.js';
 import crypto from 'node:crypto';
 import supabase from './db-client.js';
 import { preflight, requireAdmin, optionalAdmin, readBody, log, serverError } from './_lib.js';
@@ -1024,6 +1025,14 @@ export default async function handler(req, res) {
         }
         if (!saved) return res.status(409).json({ error: 'Cette commande vient d’être modifiée par ailleurs : rechargez la page, puis recommencez.' });
         await log(admin, 'update', 'order', row.id, `Commande ${current.number} : ${changes.join(', ')}`);
+        // Nouvelle étape : notification sur le téléphone du client (jamais pour un retour en arrière,
+        // ni pour un paiement retiré qui remet la commande en attente).
+        if ((pro ? stage !== stageBefore : next.status !== before && next.status !== 'attente') && move !== 'back' && !next.is_example) {
+          const abroad = !isSenegal(next.country, next.address) && !!(next.country || next.address);
+          const door = deliveryMode(next, (await loadLogistics()).gpDelivery) === 'domicile';
+          const notice = clientNotice({ reference: next.number, type: next.type, abroad, door, located: !!next.location, airport: next.airport || undefined }, next.status, pro ? stage : null);
+          if (notice) await pushToAccount(next.customer?.account_id, { ...notice, reference: next.number });
+        }
         // Annulée (ou rétablie) : elle rend (ou reprend) sa place dans les promotions limitées.
         if ((next.status === 'annulee') !== (current.status === 'annulee')) await recountPromotions((current.promos ?? []).map((p) => p.id), loadAll);
       }

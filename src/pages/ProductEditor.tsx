@@ -46,6 +46,7 @@ import { ApiError, messageOf } from '../lib/api';
 import { ago, amount, euro, parseNum, plural, seasonText, unitTiny } from '../lib/format';
 import { prepareImage, type Prepared } from '../lib/image';
 import { newPack, newRetailGroup, packInput, toForm, toInput, type Form, type PackForm } from '../lib/productForm';
+import { ProductDiscount } from '../components/ProductDiscount';
 import { Choice, CountryList, CountryPrices, RuleRow } from '../components/CountryPrices';
 import { CURRENCIES, CURRENCY_SIGN, ZONE_LABEL, priceAlerts } from '../../shared/zones.js';
 import { countryName } from '../../shared/catalog.js';
@@ -193,6 +194,7 @@ export default function ProductEditor() {
 }
 
 function Editor({ product }: { product: Product | null }) {
+  const { space } = useSpace();
   const isNew = !product;
   const { products, categories, settings, artOf, photoOf, createProduct, updateProduct, deleteProduct, uploadImage } = useData();
   const { isOwner } = useAuth();
@@ -1209,6 +1211,9 @@ function Editor({ product }: { product: Product | null }) {
           )}
         </Section>
         )}
+
+        {/* ───── Remise : sa propre sauvegarde, jamais chez les professionnels */}
+        {space === 'b2c' && product && <ProductDiscount product={product} />}
 
         {/* ───── Disponibilité */}
         <Section id="disponibilite" expand title="Disponibilité" aside={<Chip tone={form.months.length === 0 ? 'star' : 'neutral'}>{seasonText(form.months)}</Chip>}>

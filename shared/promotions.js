@@ -35,7 +35,9 @@ const timeOf = (iso) => {
 export function promoLive(p, now = Date.now(), grace = 0) {
   const start = timeOf(p?.startsAt);
   const end = timeOf(p?.endsAt);
-  return !!p && end !== null && (start === null || now >= start) && now < end + grace;
+  // Sans fin : seulement la remise d'un produit réglée « jusqu'à ce que je l'enlève ». Une fin illisible n'est pas « sans fin ».
+  const open = p?.endsAt === null;
+  return !!p && (open || end !== null) && (start === null || now >= start) && (open || now < end + grace);
 }
 
 export function promoInCountry(p, country) {
@@ -113,6 +115,7 @@ export function promoGains(progress) {
 
 /** Temps restant, en clair : « 2 j 04 h », « 5 h 12 min », « 3 min ». */
 export function leftText(endsAt, now = Date.now()) {
+  if (!endsAt) return 'sans date de fin';
   const ms = (timeOf(endsAt) ?? now) - now;
   if (ms <= 0) return 'terminée';
   const min = Math.ceil(ms / 60000);
@@ -121,6 +124,9 @@ export function leftText(endsAt, now = Date.now()) {
   if (min >= 60) return `${Math.floor(min / 60)} h ${two(min % 60)} min`;
   return `${min} min`;
 }
+
+/** « Encore 2 j 04 h », ou `null` pour une remise sans date de fin : on n'invente pas d'urgence. */
+export const remaining = (p, now = Date.now()) => (p.endsAt ? `Encore ${leftText(p.endsAt, now)}` : null);
 
 const qtyText = (n) => String(n).replace('.', ',');
 /** Étiquette courte : « −20 % », « 1 offert », « Livraison offerte ». */

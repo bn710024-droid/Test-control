@@ -1,7 +1,7 @@
 // Promotions : remises, cadeaux, livraison offerte ; contrôle d'une saisie et d'une commande.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { bestDiscount, cartPromos, leftText, promoGains, promoInCountry, promoLive, promoPrice, progressText, promoRule } from '../shared/promotions.js';
+import { bestDiscount, cartPromos, leftText, promoGains, promoInCountry, promoLive, promoPrice, progressText, promoRule, remaining } from '../shared/promotions.js';
 import { controlOrder, promoState, publishedPromo, validatePromo } from '../shared/promo-form.js';
 
 let passed = 0;
@@ -125,6 +125,40 @@ test('commande : livraison et cadeau accordés par la tour, pas par le client', 
 });
 test('ancienne application, sans pays du compte : pas de contrôle, la commande passe', () => {
   assert.equal(controlOrder(order(2500), {}, { doc, promos: [], now: NOW }), null);
+});
+test('remise d’un produit sans date de fin : toujours en cours, jamais de fausse urgence', () => {
+  assert.equal(promoLive(P({ endsAt: null }), NOW + 400 * 86400000), true);
+  assert.equal(promoLive(P({ endsAt: null, startsAt: '2027-01-01T00:00:00Z' }), NOW), false);
+  assert.equal(promoLive(P({ endsAt: undefined }), NOW), false);
+  assert.equal(remaining({ endsAt: null }, NOW), null);
+  assert.equal(remaining({ endsAt: '2026-11-27T13:00:00Z' }, NOW), 'Encore 1 h 00 min');
+});
+test('remise de la fiche : réservée à ce produit, sans affiche ; la fin reste obligatoire ailleurs', () => {
+  const cat = { products: [{ id: 'baobab', name: 'Poudre de baobab' }], categories: ['transformes'], formatsOf: () => [] };
+  const own = validatePromo({ own: 'baobab', percent: 70, scope: { mode: 'tout' }, banner: true, ends_at: '', published: true, image_url: 'x' }, cat, () => false);
+  assert.deepEqual(own.errors, {});
+  assert.deepEqual(own.value.scope, { mode: 'produits', ids: ['baobab'] });
+  assert.equal(own.value.banner, false);
+  assert.equal(own.value.ends_at, null);
+  assert.equal(own.value.name, 'Poudre de baobab');
+  assert.equal(promoState(own.value, 0, NOW), 'live');
+  assert.ok(validatePromo({ own: 'inconnu', percent: 70 }, cat).errors.own);
+  assert.ok(validatePromo({ own: 'baobab', percent: 70, ends_at: 'demain' }, cat).errors.ends_at);
+  assert.ok(validatePromo({ name: 'X', kind: 'remise', percent: 10, ends_at: '' }, cat).errors.ends_at);
+  const pub = publishedPromo('r1', own.value, { products: [] });
+  assert.equal(pub.endsAt, null);
+  assert.equal(bestDiscount([pub, P({ percent: 20 })], bao, 'SN', NOW).id, 'r1');
+});
+test('affiche : deux photos et texte du bouton publiés, image étrangère refusée', () => {
+  const cat = { products: [], categories: [], formatsOf: () => [] };
+  const base = { name: 'BF', kind: 'remise', percent: 10, ends_at: '2027-01-01T00:00:00Z', image_url: 'ok1', image_wide_url: 'ok2', button_label: 'J’en profite' };
+  const v = validatePromo(base, cat, (u) => u.startsWith('ok'));
+  assert.deepEqual(v.errors, {});
+  const pub = publishedPromo('p', v.value, { products: [] });
+  assert.equal(pub.imageWideUrl, 'ok2');
+  assert.equal(pub.cta, 'J’en profite');
+  assert.ok(validatePromo({ ...base, image_wide_url: 'http://ailleurs' }, cat, (u) => u.startsWith('ok')).errors.image_wide_url);
+  assert.ok(validatePromo({ ...base, button_label: 'x'.repeat(25) }, cat, () => true).errors.button_label);
 });
 test('les copies de l’application et du site sont identiques à la tour', () => {
   const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\r/g, '');

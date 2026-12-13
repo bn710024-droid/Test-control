@@ -4,6 +4,7 @@ import { preflight, requireAdmin, optionalAdmin, readBody, log, serverError } fr
 import { loadSeals, stateOf, sealRows, unseal , spaceOf, rowSpace } from './_seal.js';
 import { tooMany } from './_limit.js';
 import { annonceState } from '../shared/orders.js';
+import { announce, annonceNotice, pushHandler } from './_push.js';
 import { promotionsHandler } from './_promotions.js';
 
 /**
@@ -95,13 +96,15 @@ function validateLink(src, productIds, errors, fallback) {
 function validateAnnonce(src, productIds) {
   const errors = {};
   const imageUrl = str(src.image_url);
+  const wideUrl = imageUrl ? str(src.image_wide_url) : '';
   if (imageUrl && !pathOf(imageUrl)) errors.image_url = 'Image invalide : elle doit être envoyée depuis cette page.';
+  if (wideUrl && !pathOf(wideUrl)) errors.image_wide_url = 'Image invalide : elle doit être envoyée depuis cette page.';
   const accent = imageUrl ? '' : str(src.accent);
   if (accent.length > 40) errors.accent = 'Accroche : 40 caractères au plus.';
   // Surtitre et titre (annonce au modèle), facultatifs : vides, l'application les déduit du produit.
-  const kicker = imageUrl ? '' : str(src.kicker);
+  const kicker = str(src.kicker);
   if (kicker.length > 40) errors.kicker = 'Surtitre : 40 caractères au plus.';
-  const title = imageUrl ? '' : str(src.title);
+  const title = str(src.title);
   if (title.length > 40) errors.title = 'Titre : 40 caractères au plus.';
   const body = str(src.body);
   // Le modèle a toujours un produit et un bouton ; une image peut se suffire à elle-même.
@@ -118,7 +121,7 @@ function validateAnnonce(src, productIds) {
   const endsAt = date(src.ends_at);
   if (src.ends_at && !endsAt) errors.ends_at = 'Date de fin illisible.';
   else if (endsAt && startsAt && new Date(endsAt) <= new Date(startsAt)) errors.ends_at = 'La fin doit venir après le début.';
-  return { errors, value: { ...target, accent, ...(kicker ? { kicker } : null), ...(title ? { title } : null), body, image_url: imageUrl, demo: src.demo === true, starts_at: startsAt, ends_at: endsAt } };
+  return { errors, value: { ...target, accent, ...(kicker ? { kicker } : null), ...(title ? { title } : null), body, image_url: imageUrl, ...(wideUrl ? { image_wide_url: wideUrl } : null), notify: src.notify === true, demo: src.demo === true, starts_at: startsAt, ends_at: endsAt } };
 }
 
 function validatePhotos(src) {
@@ -248,10 +251,10 @@ const nameOf = (kind, data) =>
     ? `Vidéo « ${data.title} »`
     : kind === 'photos'
       ? `Publication photo${data.description ? ` « ${firstWords(data.description)} »` : ` (${data.images.length} photo${data.images.length > 1 ? 's' : ''})`}`
-      : `Annonce « ${data.product_id || 'image seule'} »`;
+      : `Annonce « ${data.title || data.product_id || 'image seule'} »`;
 /** Fichiers du stockage qu'une publication utilise. */
 const filesOf = (kind, data) =>
-  (kind === 'video' ? [data?.videoUrl, data?.posterUrl] : kind === 'photos' ? (data?.images ?? []).map((i) => i.url) : [data?.image_url]).filter(Boolean);
+  (kind === 'video' ? [data?.videoUrl, data?.posterUrl] : kind === 'photos' ? (data?.images ?? []).map((i) => i.url) : [data?.image_url, data?.image_wide_url]).filter(Boolean);
 
 async function check(kind, data) {
   if (kind === 'video') return validateVideo(data);
@@ -274,6 +277,9 @@ function scheduleAnnonce(value, published, now) {
   return null;
 }
 
+/** « Prévenir les clients » : daté à chaque demande, gardé quand on modifie autre chose. */
+const noticeOf = (value, before, asked, now) => ({ ...value, notify_at: asked?.notify === true ? now : asked?.notify === false ? null : (before?.notify_at ?? null) });
+
 async function removeFiles(urls) {
   const paths = urls.map(pathOf).filter(Boolean);
   if (paths.length === 0) return;
@@ -289,6 +295,8 @@ export default async function handler(req, res) {
   try {
     // Promotions (remises, cadeaux, livraison offerte) : api/_promotions.js.
     if (req.query?.promotions !== undefined) return await promotionsHandler(req, res);
+    // Notifications sur le téléphone des clients : api/_push.js.
+    if (req.query?.push !== undefined) return await pushHandler(req, res);
     const [all, seals] = await Promise.all([
       supabase.from('publications').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: false }),
       loadSeals(),
@@ -432,7 +440,7 @@ export default async function handler(req, res) {
           space,
           id: `${PREFIX[body.kind]}-${crypto.randomBytes(7).toString('hex')}`,
           kind: body.kind,
-          data: checked.value,
+          data: body.kind === 'annonce' ? noticeOf(checked.value, null, body.data, now) : checked.value,
           published: body.published === true,
           sort_order: last + 10,
           created_at: now,
@@ -482,7 +490,7 @@ export default async function handler(req, res) {
       }
       const { data, error } = await supabase
         .from('publications')
-        .update({ data: checked.value, published, updated_at: now })
+        .update({ data: current.kind === 'annonce' ? noticeOf(checked.value, current.data, body.data, now) : checked.value, published, updated_at: now })
         .eq('id', current.id)
         .select()
         .single();
@@ -493,6 +501,7 @@ export default async function handler(req, res) {
       await removeFiles(filesOf(current.kind, current.data).filter((u) => !kept.includes(u)));
       const name = nameOf(current.kind, checked.value);
       const change = published !== current.published ? (published ? (current.kind === 'annonce' ? 'activée' : 'publiée') : current.kind === 'annonce' ? 'désactivée' : 'retirée de la publication') : 'modifiée';
+      if (data.kind === 'annonce' && annonceState(data) === 'live') await announce([annonceNotice(data)]);
       await log(admin, 'update', 'publication', data.id, `${name} ${change}`);
       return res.status(200).json({ ...data, _seal: 'ok' });
     }

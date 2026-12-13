@@ -167,6 +167,7 @@ export function campaignsOf(banners) {
       body: b.body ?? '',
       ...(b.buttonLabel ? { cta: b.buttonLabel } : null),
       ...(b.imageUrl ? { photo: { url: b.imageUrl } } : null),
+      ...(b.imageWideUrl ? { photoWide: { url: b.imageWideUrl } } : null),
       ...(b.link ? { link: b.link } : null),
       enabled: true,
       ...(b.startsAt ? { startsAt: b.startsAt } : null),

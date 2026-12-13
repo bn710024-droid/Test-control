@@ -29,7 +29,7 @@ export type PhotosData = {
 export type PhotosPub = { id: string; kind: 'photos'; data: PhotosData; published: boolean; sort_order: number; created_at?: string; updated_at: string; stats?: Stats; _seal?: 'ok' | 'missing' | 'invalid' };
 
 export const MAX_PHOTOS = 10;
-export const DEFAULT_BUTTON = 'Voir le produit';
+export const DEFAULT_BUTTON = 'Découvrir';
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_SOURCE = 25 * 1024 * 1024;
 
@@ -93,7 +93,7 @@ export async function sendPhoto(blob: Blob) {
 // ───────────── Annonces : ce que fait un toucher — rien, un bouton, ou l'image elle-même
 
 const LINK_CHOICES: { value: LinkMode; title: string; detail: string }[] = [
-  { value: 'none', title: 'Rien : l’image seule', detail: 'Aucun bouton, aucun lien. L’image se suffit à elle-même.' },
+  { value: 'none', title: 'Rien', detail: 'Aucun bouton, aucun lien : juste la photo et votre texte.' },
   { value: 'button', title: 'Un bouton vers un produit', detail: 'Un bouton s’affiche ; il ouvre la fiche du produit choisi.' },
   { value: 'tap', title: 'Toucher l’image ouvre le produit', detail: 'Pas de bouton : toucher l’image mène directement à la fiche du produit.' },
 ];

@@ -20,9 +20,15 @@ export type PromoRow = {
   include_promos: boolean;
   countries: { mode: 'monde' | 'pays' | 'sauf'; list: string[] };
   starts_at: string | null;
-  ends_at: string;
+  /** `null` : remise d'un produit, jusqu'à ce que l'équipe l'enlève. */
+  ends_at: string | null;
   max_orders: number | null;
   image_url: string;
+  image_wide_url?: string;
+  button_label?: string;
+  /** Remise réglée dans la fiche de ce produit. */
+  own?: string | null;
+  notify?: boolean;
   banner: boolean;
   published: boolean;
   used: number;
@@ -51,6 +57,9 @@ export function toPromo(r: PromoData & { id?: string }, products: Product[]): Pr
     startsAt: r.starts_at,
     endsAt: r.ends_at,
     imageUrl: r.image_url || null,
+    imageWideUrl: r.image_wide_url || null,
+    ...(r.button_label ? { cta: r.button_label } : null),
+    own: r.own ?? null,
     banner: r.banner,
   };
 }
@@ -100,6 +109,8 @@ export type PromoForm = {
   start: string;
   end: string;
   max: string;
+  button: string;
+  notify: boolean;
   banner: boolean;
   published: boolean;
 };
@@ -123,6 +134,8 @@ export const blankForm = (): PromoForm => ({
   start: toLocal(Date.now() + DAY),
   end: toLocal(Date.now() + 3 * DAY),
   max: '',
+  button: '',
+  notify: false,
   banner: true,
   published: false,
 });
@@ -144,8 +157,10 @@ export const formOf = (r: PromoRow): PromoForm => ({
   countries: r.countries,
   later: !!r.starts_at,
   start: toLocal(r.starts_at ? Date.parse(r.starts_at) : Date.now()),
-  end: toLocal(Date.parse(r.ends_at)),
+  end: toLocal(r.ends_at ? Date.parse(r.ends_at) : Date.now() + 3 * DAY),
   max: numStr(r.max_orders),
+  button: r.button_label ?? '',
+  notify: false,
   banner: r.banner,
   published: r.published,
 });
@@ -156,7 +171,7 @@ const readAmount = (raw: string) => {
   return Number.isNaN(n) ? -1 : n;
 };
 
-export const dataOf = (f: PromoForm, image_url: string): PromoData => ({
+export const dataOf = (f: PromoForm, photos: { image_url: string; image_wide_url: string }): PromoData => ({
   name: f.name.trim(),
   body: f.body.trim(),
   theme: f.theme,
@@ -170,7 +185,9 @@ export const dataOf = (f: PromoForm, image_url: string): PromoData => ({
   starts_at: f.later ? isoOf(f.start) || null : null,
   ends_at: isoOf(f.end),
   max_orders: parseNum(f.max),
-  image_url,
+  ...photos,
+  button_label: f.button.trim(),
+  notify: f.notify,
   banner: f.banner,
   published: f.published,
 });

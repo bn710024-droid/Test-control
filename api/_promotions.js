@@ -4,6 +4,7 @@ import { requireAdmin, readBody, log } from './_lib.js';
 import { loadSeals, stateOf, sealRows, unseal, rowSpace } from './_seal.js';
 import { loadAppDocument } from './_catalog-data.js';
 import { controlOrder, promoState, publishedPromo, stillCounts, validatePromo } from '../shared/promo-form.js';
+import { announce } from './_push.js';
 import { feesOf, transportZoneIdOf } from '../shared/transport.js';
 
 /**
@@ -37,7 +38,29 @@ async function published(doc, seals, keep) {
 }
 
 /** Promotions en cours, pour le catalogue publié. Une promotion programmée n'est jamais dévoilée d'avance. */
-export const livePromotions = (doc, seals) => published(doc, seals, (p) => promoState(p.value, p.used) === 'live');
+export async function livePromotions(doc, seals) {
+  const live = [];
+  const list = await published(doc, seals, (p) => {
+    if (promoState(p.value, p.used) !== 'live') return false;
+    live.push(noticeOf(p.id, p.value));
+    return true;
+  });
+  // Promotion programmée : c'est la première lecture du catalogue après son début qui prévient les clients.
+  await announce(live);
+  return list;
+}
+
+/** « Prévenir les clients » : daté à chaque demande, gardé quand on modifie autre chose. */
+const noticeAt = (asked, current, now) => (asked?.notify === true ? now : asked?.notify === false ? null : (current?.value.notify_at ?? null));
+const noticeOf = (id, v) => ({
+  id,
+  at: v.notify_at,
+  since: v.starts_at,
+  countries: v.countries,
+  title: v.kind === 'remise' ? `${v.name} : −${v.percent} %` : v.name,
+  body: v.body || (v.kind === 'remise' ? (v.ends_at ? 'Pour un temps limité, sur le Marché.' : 'À découvrir sur le Marché.') : 'À découvrir sur le Marché.'),
+  open: v.own ? `produit:${v.own}` : `promo:${id}`,
+});
 
 /**
  * Contrôle d'une commande à sa réception. `null` : rien à contrôler (pro, ancienne application). Une
@@ -94,7 +117,7 @@ async function catalogOf() {
 }
 
 async function removeImage(url, rows, exceptId) {
-  if (!url || !isImage(url) || rows.some((r) => r.id !== exceptId && r.value.image_url === url)) return;
+  if (!url || !isImage(url) || rows.some((r) => r.id !== exceptId && (r.value.image_url === url || r.value.image_wide_url === url))) return;
   try {
     await supabase.storage.from('publications').remove([url.slice(base().length)]);
   } catch {
@@ -119,7 +142,7 @@ export async function promotionsHandler(req, res) {
     const { error } = await supabase.from('settings').delete().in('key', [current.row.key, `${USE}${current.id}`]);
     if (error) throw error;
     await unseal('settings', current.row.key);
-    await removeImage(current.value.image_url, rows, current.id);
+    for (const url of [current.value.image_url, current.value.image_wide_url]) await removeImage(url, rows, current.id);
     await log(admin, 'delete', 'promotion', current.id, `Promotion « ${current.value.name} » supprimée`);
     return res.status(200).json({ ok: true });
   }
@@ -134,13 +157,14 @@ export async function promotionsHandler(req, res) {
   const id = current?.id ?? crypto.randomBytes(7).toString('hex');
   const { data, error } = await supabase
     .from('settings')
-    .upsert({ key: `${KEY}${id}`, value: { ...value, created_at: current?.value.created_at ?? now }, updated_at: now }, { onConflict: 'key' })
+    .upsert({ key: `${KEY}${id}`, value: { ...value, notify_at: noticeAt(body.data, current, now), created_at: current?.value.created_at ?? now }, updated_at: now }, { onConflict: 'key' })
     .select()
     .single();
   if (error) throw error;
   await sealRows('settings', [data]);
-  if (current?.value.image_url && current.value.image_url !== value.image_url) await removeImage(current.value.image_url, rows, id);
+  for (const url of [current?.value.image_url, current?.value.image_wide_url]) if (url && url !== value.image_url && url !== value.image_wide_url) await removeImage(url, rows, id);
   const change = !current ? (value.published ? 'créée et activée' : 'créée en brouillon') : current.value.published === value.published ? 'modifiée' : value.published ? 'activée' : 'désactivée';
   await log(admin, current ? 'update' : 'create', 'promotion', id, `Promotion « ${value.name} » ${change}`);
+  if (promoState(data.value, current?.used ?? 0) === 'live') await announce([noticeOf(id, data.value)]);
   return res.status(current ? 200 : 201).json(view({ id, row: data, value: data.value, used: current?.used ?? 0 }, await loadSeals()));
 }

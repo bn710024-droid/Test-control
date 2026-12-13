@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { leftText } from '../../shared/promotions.js';
 import { promoState, type PromoState } from '../../shared/promo-form.js';
 import { PromoEditor } from '../components/PromoEditor';
-import { PromoPoster } from '../components/PromoPoster';
+import { HeroPoster } from '../components/HeroPoster';
+import { posterOf } from '../lib/posterShots';
 import { Chip, EmptyState, ErrorPanel, Notice, Page, PageHeader, RoundButton, SkeletonRows, Switch } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
@@ -11,18 +13,18 @@ import { useToast } from '../contexts/ToastContext';
 import { api, messageOf } from '../lib/api';
 import { dateTime, plural } from '../lib/format';
 import { add } from '../lib/glyphs';
-import { covers, toPromo, type PromoRow } from '../lib/promo';
-import { useSpace } from '../lib/space';
+import { toPromo, type PromoRow } from '../lib/promo';
+import { sp, useSpace } from '../lib/space';
 
 const URL_API = '/api/publications?promotions=1';
 const ORDER: PromoState[] = ['live', 'full', 'scheduled', 'off', 'ended'];
 const TONE = { live: 'leaf', scheduled: 'star', full: 'star', off: 'neutral', ended: 'neutral' } as const;
 
 function stateText(p: PromoRow, state: PromoState, now: number) {
-  if (state === 'live') return `En ligne · encore ${leftText(p.ends_at, now)}`;
+  if (state === 'live') return p.ends_at ? `En ligne · encore ${leftText(p.ends_at, now)}` : 'En ligne · sans date de fin';
   if (state === 'scheduled') return `Démarre ${dateTime(p.starts_at ?? '')}`;
   if (state === 'full') return 'Limite atteinte : retirée';
-  return state === 'off' ? 'Brouillon' : `Terminée ${dateTime(p.ends_at)}`;
+  return state === 'off' ? 'Brouillon' : `Terminée ${dateTime(p.ends_at ?? '')}`;
 }
 
 /** Temps forts des particuliers : remises, cadeaux et livraison offerte, avec leurs dates. */
@@ -83,8 +85,10 @@ export default function Promotions() {
       </Page>
     );
   }
-  const list = items.map((p) => ({ p, state: promoState(p, p.used, now) })).sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
-  const live = list.filter((x) => x.state === 'live').length;
+  // Remises réglées dans une fiche produit : elles se modifient là-bas.
+  const own = items.filter((p) => p.own && promoState(p, p.used, now) === 'live');
+  const list = items.filter((p) => !p.own).map((p) => ({ p, state: promoState(p, p.used, now) })).sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
+  const live = list.filter((x) => x.state === 'live').length + own.length;
   const create = canEdit ? () => setEdit('new') : undefined;
   return (
     <Page>
@@ -104,7 +108,7 @@ export default function Promotions() {
           {list.map(({ p, state }, i) => (
             <motion.li key={p.id} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 26, delay: i * 0.04 }}>
               <button type="button" onClick={() => setEdit(p)} aria-label={`Modifier la promotion ${p.name}`} className={`press block w-full text-left ${state === 'live' || state === 'scheduled' ? '' : 'opacity-60'}`}>
-                <PromoPoster promo={toPromo(p, products)} products={products.filter((x) => !x.archived && x.available && covers(p, x))} now={now} />
+                <HeroPoster poster={posterOf(toPromo(p, products), now)} className="h-[330px] rounded-[26px] border border-line" />
               </button>
               <div className="mt-2.5 flex items-center gap-2 px-1">
                 <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">
@@ -117,6 +121,25 @@ export default function Promotions() {
             </motion.li>
           ))}
         </ul>
+      )}
+      {own.length > 0 && (
+        <section className="mt-8 px-5" aria-labelledby="remises-produits">
+          <h2 id="remises-produits" className="font-display text-[21px] font-semibold">Remises sur un produit</h2>
+          <ul className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+            {own.map((p) => (
+              <li key={p.id}>
+                <Link to={sp(`/produits/${p.own}#remise`)} className="press card flex items-center gap-3 p-3.5">
+                  <span className="rounded-full bg-leaf px-3 py-1.5 font-label text-[18px] font-black leading-none text-on-leaf">−{p.percent} %</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-bold">{p.name}</span>
+                    <span className="block text-[12.5px] text-fg-dim">{p.ends_at ? `Encore ${leftText(p.ends_at, now)}` : 'Sans date de fin'}</span>
+                  </span>
+                  <span className="text-[13px] font-bold text-leaf">Modifier</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <PromoEditor target={edit} onClose={() => setEdit(null)} onSaved={load} />
     </Page>

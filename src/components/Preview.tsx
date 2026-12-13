@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useData, type Product } from '../contexts/DataContext';
 import { Backdrop } from './Shell';
 import { CategoryRound, ProductArt, SeasonStrip } from './catalog';
+import { HeroPoster, type Poster } from './HeroPoster';
 import { Segmented } from './ui';
 import { MONTHS, amount, currentMonth, euro, isAllYear, isInSeason, nextSeasonStart } from '../lib/format';
 import { cx, glow } from '../lib/ui';
@@ -150,90 +151,7 @@ function Bag({ className }: { className?: string }) {
 
 // ───────────── Accueil de l'application : bandeau d'annonces (ou rien), rayons, « En ce moment »
 
-export type Slide = {
-  key: string;
-  product: Product | null;
-  accent: string;
-  body: string;
-  /** Image de l'équipe à la place du modèle. Chaîne vide : image pas encore choisie. */
-  image?: string | null;
-  link?: 'none' | 'button' | 'tap';
-  buttonLabel?: string;
-};
-
-/**
- * Annonce faite d'une image de l'équipe : l'image occupe tout le bandeau. Le texte et le bouton
- * sont facultatifs — sans eux, il ne reste que l'image.
- */
-export function ImageBanner({ image, body, link, buttonLabel, large }: { image: string; body: string; link: 'none' | 'button' | 'tap'; buttonLabel?: string; large?: boolean }) {
-  return (
-    <>
-      {image ? (
-        <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover" />
-      ) : (
-        <span className="absolute inset-3 grid place-items-center rounded-[18px] border border-dashed border-line-strong px-5 text-center text-[11.5px] font-bold uppercase leading-[17px] tracking-[0.08em] text-fg-faint">Votre image s’affiche ici</span>
-      )}
-      {(body || link === 'button') && <span aria-hidden className="absolute inset-x-0 bottom-0 h-[68%] bg-gradient-to-t from-black/85 via-black/45 to-transparent" />}
-      <div className={cx('absolute inset-x-0 bottom-0 flex flex-col items-start', large ? 'gap-2.5 p-5' : 'gap-2 p-4 pb-5')}>
-        {body && <span className={cx('line-clamp-2 max-w-[88%] font-semibold text-fg', large ? 'text-[14px] leading-5' : 'text-[11.5px] leading-[16px]')}>{body}</span>}
-        {link === 'button' && (
-          <span className={cx('flex w-fit max-w-full items-center gap-1.5 rounded-full border border-line-strong bg-black/50 font-bold backdrop-blur-sm', large ? 'min-h-10 pl-[15px] pr-3 text-[13.5px]' : 'h-8 pl-3 pr-2.5 text-[11.5px]')} data-apercu="bouton-annonce">
-            <span className="truncate">{buttonLabel?.trim() || 'Voir le produit'}</span>
-            <span className="text-leaf">›</span>
-          </span>
-        )}
-      </div>
-    </>
-  );
-}
-
-function PhoneHero({ slide, count, index, onIndex }: { slide: Slide; count: number; index: number; onIndex: (i: number) => void }) {
-  const p = slide.product;
-  const months = p?.months ?? [];
-  const kicker = !p ? 'Produit à choisir' : months.length === 0 ? 'Saison à renseigner' : isInSeason(months) ? 'Campagne en cours' : `Campagne à venir · dès ${MONTHS[nextSeasonStart(months) - 1]}`;
-  const name = p?.name ?? 'Produit';
-  const article = /^[aeiouyéèêh]/i.test(name) ? 'l’' : name.endsWith('e') ? 'la ' : 'le ';
-  const dots = count > 1 && (
-    <span className="absolute inset-x-0 bottom-2 flex justify-center gap-1">
-          {Array.from({ length: count }, (_, i) => (
-            <button key={i} type="button" onClick={() => onIndex(i)} aria-label={`Annonce ${i + 1} sur ${count}`} className="grid h-6 w-6 place-items-center">
-              <span className={cx('h-[5px] rounded-full transition-all duration-300', i === index ? 'w-4 bg-leaf' : 'w-[5px] bg-white/30')} />
-            </button>
-          ))}
-        </span>
-  );
-  if (slide.image !== null && slide.image !== undefined) {
-    return (
-      <div className="card-lit relative mx-4 h-[196px] overflow-hidden !rounded-[26px]" data-apercu="bandeau">
-        <ImageBanner image={slide.image} body={slide.body} link={slide.link ?? 'button'} buttonLabel={slide.buttonLabel} />
-        {dots}
-      </div>
-    );
-  }
-  return (
-    <div className="card-lit relative mx-4 h-[196px] overflow-hidden !rounded-[26px]" data-apercu="bandeau">
-      <span aria-hidden className="absolute -right-10 -top-6 h-[230px] w-[240px]" style={{ backgroundImage: glow(p?.tint ?? '#7AAA2C', 0.5) }} />
-      {p && (
-        <span aria-hidden className="float absolute -right-2 bottom-4">
-          <ProductArt product={p} size={132} variant="full" halo={0} />
-        </span>
-      )}
-      <div className="relative flex h-full max-w-[62%] flex-col justify-center pl-4">
-        <span className="truncate text-[9.5px] font-extrabold uppercase leading-[13px] tracking-[0.13em] text-leaf">{kicker}</span>
-        <span className="mt-1.5 block font-display text-[23px] font-semibold leading-[27px]">
-          <span className="block truncate">{name}</span>
-          <span className="block truncate font-light italic text-[#DDD9C9]">{slide.accent || '\u00A0'}</span>
-        </span>
-        <span className="mt-1.5 line-clamp-2 text-[11.5px] leading-[16px] text-fg-dim">{slide.body || 'Texte de l’annonce'}</span>
-        <span className="mt-2.5 flex h-8 w-fit max-w-full items-center gap-1.5 rounded-full border border-line-strong bg-white/[0.07] pl-3 pr-2.5 text-[11.5px] font-bold">
-          <span className="truncate">Voir {article}{name.toLowerCase()}</span>
-          <span className="text-leaf">›</span>
-        </span>
-      </div>
-      {dots}
-    </div>
-  );
-}
+export type Slide = { key: string; poster: Poster };
 
 /**
  * L'accueil tel que le client le voit. Sans annonce en cours, le bandeau n'existe pas : les
@@ -262,23 +180,35 @@ export function HomePreview({ slides, focus }: { slides: Slide[]; focus?: string
 
   return (
     <div>
-      <div className="flex items-center gap-2 px-4">
-        <span className="grid h-10 w-[68px] shrink-0 place-items-center rounded-[14px] border border-dashed border-line-strong text-[9px] font-bold tracking-[0.18em] text-fg-faint">LOGO</span>
-        <span className="flex h-10 min-w-0 flex-1 items-center rounded-full border border-line bg-surface px-3.5 text-[12.5px] text-fg-faint">
-          <span className="truncate">Mangue, melon…</span>
-        </span>
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line bg-surface">
-          <Bag />
-        </span>
-      </div>
-
-      <AnimatePresence initial={false} mode="popLayout">
-        {slide && (
-          <motion.div key="bandeau" className="pt-3.5" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28 }}>
-            <PhoneHero slide={slide} count={count} index={Math.min(index, count - 1)} onIndex={setIndex} />
-          </motion.div>
+      {/* Le haut de l'accueil : l'annonce bord à bord, ou le décor du Marché s'il n'y en a pas. */}
+      <div className="relative -mt-8 h-[430px]">
+        {slide ? (
+          <HeroPoster poster={slide.poster} className="h-full" />
+        ) : (
+          <div className="h-full overflow-hidden [mask-image:linear-gradient(#000_55%,transparent)]">
+            <img src="/decor/marche.webp" alt="" className="h-full w-full object-cover" />
+          </div>
         )}
-      </AnimatePresence>
+        <div className="absolute inset-x-0 top-7 z-[2] flex items-center gap-2 px-4">
+          <span className="flex-1 font-label text-[17px] font-black tracking-[0.08em]">TROPICAURA</span>
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-black/45">
+            <span aria-hidden className="h-3 w-3 rounded-full border-2 border-current" />
+          </span>
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-black/45">
+            <Bag />
+          </span>
+        </div>
+        {!slide && <span className="absolute bottom-16 left-4 font-label text-[34px] font-black">LE MARCHÉ</span>}
+        {count > 1 && (
+          <span className="absolute inset-x-0 bottom-0 z-[2] flex justify-center">
+            {slides.map((x, i) => (
+              <button key={x.key} type="button" onClick={() => setIndex(i)} aria-label={`Annonce ${i + 1} sur ${count}`} className="grid h-6 place-items-center px-1">
+                <span className={cx('h-[4px] rounded-full transition-all duration-300', i === Math.min(index, count - 1) ? 'w-6 bg-leaf' : 'w-3 bg-white/30')} />
+              </button>
+            ))}
+          </span>
+        )}
+      </div>
 
       <div className="no-scrollbar mt-4 flex gap-0.5 overflow-x-auto px-2.5">
         <CategoryRound src="/categories/tout.webp" ratio={1.018} label="Tout" active scale={0.86} />

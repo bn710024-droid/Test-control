@@ -6,7 +6,7 @@ import { PROMO_KINDS, PROMO_THEMES, bestDiscount, cartPromos, promoGains, promoL
 import { CURRENCIES } from './zones.js';
 import { priceLine } from './carts.js';
 
-export const PROMO_LIMITS = { name: 40, body: 120, percent: 90, qty: 1000, giftQty: 20, orders: 100000, products: 200 };
+export const PROMO_LIMITS = { name: 40, button: 24, body: 120, percent: 90, qty: 1000, giftQty: 20, orders: 100000, products: 200 };
 /** Une commande partie juste avant la fin d'une promotion garde son prix. */
 export const PROMO_GRACE_MS = 15 * 60 * 1000;
 const AMOUNT_MAX = { XOF: 100000000, EUR: 100000, USD: 100000 };
@@ -20,8 +20,13 @@ const date = (v) => {
 const ids = (v) => [...new Set((Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && x && x.length <= 60))];
 
 /** `catalog` : `{ products: [{ id, name }], categories: [id], formatsOf: (productId) => [{ id, label }] }`. */
-export function validatePromo(src, catalog, isImage = () => true) {
+export function validatePromo(input, catalog, isImage = () => true) {
   const errors = {};
+  // Remise réglée dans la fiche d'un produit : elle ne concerne que lui et n'a pas d'affiche.
+  const ownProduct = str(input?.own) ? catalog.products.find((p) => p.id === str(input.own)) : null;
+  if (str(input?.own) && !ownProduct) errors.own = 'Ce produit n’existe plus au catalogue.';
+  const own = ownProduct?.id ?? null;
+  const src = own ? { ...input, name: ownProduct.name.slice(0, PROMO_LIMITS.name), body: '', kind: 'remise', theme: 'promo', scope: { mode: 'produits', ids: [own] }, banner: false, image_url: '', image_wide_url: '', button_label: '', max_orders: null } : input;
   const name = str(src?.name);
   if (!name) errors.name = 'Donnez un nom à la promotion : c’est le grand titre vu par le client.';
   else if (name.length > PROMO_LIMITS.name) errors.name = `Nom : ${PROMO_LIMITS.name} caractères au plus.`;
@@ -81,8 +86,10 @@ export function validatePromo(src, catalog, isImage = () => true) {
 
   const starts_at = date(src?.starts_at);
   const ends_at = date(src?.ends_at);
-  if (!ends_at) errors.ends_at = 'Une promotion a toujours une fin : choisissez sa date.';
-  else if (starts_at && Date.parse(ends_at) <= Date.parse(starts_at)) errors.ends_at = 'La fin doit venir après le début.';
+  // Sans date de fin : permis seulement à la remise d'un produit (jusqu'à ce que l'équipe l'enlève).
+  const openEnded = !!own && !str(src?.ends_at);
+  if (!ends_at && !openEnded) errors.ends_at = 'Une promotion a toujours une fin : choisissez sa date.';
+  else if (ends_at && starts_at && Date.parse(ends_at) <= Date.parse(starts_at)) errors.ends_at = 'La fin doit venir après le début.';
 
   let max_orders = null;
   if (src?.max_orders !== null && src?.max_orders !== undefined && src?.max_orders !== '') {
@@ -90,10 +97,13 @@ export function validatePromo(src, catalog, isImage = () => true) {
     if (!Number.isInteger(max_orders) || max_orders < 1 || max_orders > PROMO_LIMITS.orders) errors.max_orders = 'Nombre de commandes : un entier à partir de 1, ou vide.';
   }
   const image_url = str(src?.image_url);
-  if (image_url && !isImage(image_url)) errors.image_url = 'Image invalide : elle doit être envoyée depuis cette page.';
+  const image_wide_url = str(src?.image_wide_url);
+  for (const [key, url] of Object.entries({ image_url, image_wide_url })) if (url && !isImage(url)) errors[key] = 'Image invalide : elle doit être envoyée depuis cette page.';
+  const button_label = str(src?.button_label);
+  if (button_label.length > PROMO_LIMITS.button) errors.button_label = `Texte du bouton : ${PROMO_LIMITS.button} caractères au plus.`;
   return {
     errors,
-    value: { name, body, theme, kind, percent, scope, threshold, gift, include_promos: src?.include_promos === true, countries, starts_at, ends_at, max_orders, image_url, banner: src?.banner !== false, published: src?.published === true },
+    value: { name, body, theme, kind, percent, scope, threshold, gift, include_promos: src?.include_promos === true, countries, starts_at, ends_at, max_orders, image_url, image_wide_url, button_label, own, notify: src?.notify === true, banner: src?.banner !== false, published: src?.published === true },
   };
 }
 
@@ -117,7 +127,8 @@ export function publishedPromo(id, v, doc) {
   }
   return {
     id, name: v.name, body: v.body, theme: v.theme, kind: v.kind, percent: v.percent, scope: v.scope, threshold: v.threshold, gift,
-    includePromos: v.include_promos, countries: v.countries, startsAt: v.starts_at, endsAt: v.ends_at, imageUrl: v.image_url || null, banner: v.banner,
+    includePromos: v.include_promos, countries: v.countries, startsAt: v.starts_at, endsAt: v.ends_at, imageUrl: v.image_url || null, imageWideUrl: v.image_wide_url || null, banner: v.banner,
+    ...(v.button_label ? { cta: v.button_label } : null), ...(v.own ? { own: v.own } : null),
   };
 }
 

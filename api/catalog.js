@@ -9,6 +9,7 @@ import { resolveDocument } from '../shared/resolve.js';
 import { publishedPayments } from '../shared/payments.js';
 import { transportZonesOf } from '../shared/transport.js';
 import { livePromotions } from './_promotions.js';
+import { announce, annonceNotice } from './_push.js';
 
 /**
  * Catalogue publié — lecture publique, sans authentification.
@@ -84,6 +85,7 @@ export default async function handler(req, res) {
     // Seules les annonces en cours sont publiées : activées, commencées et pas encore terminées.
     // Aucune annonce en cours → liste vide → l'application n'affiche pas de bandeau.
     const liveAds = annonces.data.filter((r) => stateOf('publications', r, seals) === 'ok' && annonceState(r) === 'live');
+    await announce(liveAds.map(annonceNotice));
     // `campaigns` : les annonces au modèle (produit + texte), seules comprises par une application
     // qui n'a pas le dernier correctif.
     doc.campaigns = liveAds
@@ -94,7 +96,8 @@ export default async function handler(req, res) {
     doc.banners = liveAds
       .filter((r) => (r.data?.image_url && (r.data.link ?? 'button') === 'none') || visible.has(r.data?.product_id))
       .map((r) => {
-        const image = r.data.image_url || null;
+        // Une seule des deux photos suffit : elle sert aussi à l'autre écran.
+        const image = r.data.image_url || r.data.image_wide_url || null;
         const link = image ? (r.data.link ?? 'button') : 'button';
         return {
           key: r.id,
@@ -106,8 +109,9 @@ export default async function handler(req, res) {
           startsAt: r.data.starts_at ?? null,
           endsAt: r.data.ends_at ?? null,
           imageUrl: image,
+          imageWideUrl: r.data.image_wide_url || null,
           link,
-          buttonLabel: image && link === 'button' ? r.data.button_label || 'Voir le produit' : null,
+          buttonLabel: image && link === 'button' ? r.data.button_label || 'Découvrir' : null,
         };
       });
     // Produit introuvable : le message qui demande au client quel produit il recherche, et la

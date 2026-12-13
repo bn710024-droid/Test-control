@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { PROMO_THEMES, leftText, promoRule, type PromoKind, type PromoThemeId } from '../../shared/promotions.js';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { PROMO_THEMES, leftText, promoRule, type Promo, type PromoKind, type PromoThemeId } from '../../shared/promotions.js';
 import { useAuth } from '../contexts/AuthContext';
 import { useData, type Product } from '../contexts/DataContext';
 import { useToast } from '../contexts/ToastContext';
@@ -9,9 +9,11 @@ import { CURRENCIES, blankForm, covers, dataOf, formOf, packsOf, pricesOf, promo
 import { cx } from '../lib/ui';
 import { CategoryRound } from './catalog';
 import { CountryChips } from './CountryChips';
-import { readPhoto, sendPhoto, type Shot } from './PhotoPost';
 import { Phone, Workbench } from './Preview';
-import { PromoPoster } from './PromoPoster';
+import { DesktopPoster, HeroPoster } from './HeroPoster';
+import { NotifyToggle } from './NotifyToggle';
+import { PosterPhotos } from './PosterPhotos';
+import { NO_SHOTS, posterOf, sendShots, shotsOf, urlsOf, type PosterShots } from '../lib/posterShots';
 import { Field, GhostButton, Notice, PrimaryButton, Segmented, Switch, TextArea } from './ui';
 
 const URL_API = '/api/publications?promotions=1';
@@ -67,9 +69,7 @@ const DateField = ({ label, value, min, onChange }: { label: string; value: stri
 );
 
 /** Aperçu : l'affiche sur le Marché, puis les prix avant / après ou la règle par devise. */
-function Preview({ form, image, now, sold, products }: { form: PromoForm; image: string; now: number; sold: Product[]; products: Product[] }) {
-  const data = dataOf(form, image);
-  const promo = toPromo({ ...data, ends_at: data.ends_at || new Date(now).toISOString() }, products);
+function Preview({ form, promo, now, sold }: { form: PromoForm; promo: Promo; now: number; sold: Product[] }) {
   const covered = sold.filter((p) => covers({ scope: form.scope }, p));
   const percent = Number(form.percent) || 0;
   const samples = covered.flatMap((p) => pricesOf(p).map((x) => ({ ...x, name: p.name, id: p.id })));
@@ -80,11 +80,7 @@ function Preview({ form, image, now, sold, products }: { form: PromoForm; image:
   });
   return (
     <div className="relative">
-      <img src="/decor/marche.webp" alt="" className="absolute inset-x-0 -top-8 h-[190px] w-full object-cover [mask-image:linear-gradient(#000_45%,transparent)]" />
-      <p className="relative px-4 pb-16 pt-3 font-label text-[30px] font-black">LE MARCHÉ</p>
-      <div className="relative px-3">
-        <PromoPoster promo={promo} products={covered} now={now} small />
-      </div>
+      <HeroPoster poster={posterOf(promo, now)} className="-mt-8 h-[430px]" />
       <div className="relative px-4 pb-6 pt-4">
         {form.kind === 'remise' ? (
           <>
@@ -128,20 +124,18 @@ export function PromoEditor({ target, onClose, onSaved }: { target: PromoRow | '
   const toast = useToast();
   const current = target && target !== 'new' ? target : null;
   const [form, setForm] = useState<PromoForm>(blankForm);
-  const [shot, setShot] = useState<Shot | null>(null);
+  const [shots, setShots] = useState<PosterShots>(NO_SHOTS);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [reading, setReading] = useState(false);
   const [sure, setSure] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const file = useRef<HTMLInputElement>(null);
   const key = target === 'new' ? 'new' : (target?.id ?? '');
   useEffect(() => {
     setErrors({});
     setSure(false);
     setNow(Date.now());
     setForm(current ? formOf(current) : blankForm());
-    setShot(current?.image_url ? { key: 'en-ligne', url: current.image_url, width: 0, height: 0 } : null);
+    setShots(shotsOf(current));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   const set = (patch: Partial<PromoForm>) => {
@@ -151,26 +145,13 @@ export function PromoEditor({ target, onClose, onSaved }: { target: PromoRow | '
 
   const sold = useMemo(() => products.filter((p) => !p.archived && p.available), [products]);
   const packsOfGift = packsOf(products.find((p) => p.id === form.giftProduct));
-  const data = dataOf(form, shot?.url ?? '');
+  const data = dataOf(form, urlsOf(shots));
+  const promo = toPromo({ ...data, ends_at: data.ends_at || new Date(now).toISOString() }, products);
   const percent = Number(form.percent) || 0;
   const count = sold.filter((p) => covers({ scope: form.scope }, p)).length;
   const later = form.later && Date.parse(data.starts_at ?? '') > now;
   const { ids } = form.scope;
   const toggleId = (id: string) => set({ scope: { ...form.scope, ids: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] } });
-
-  const pickImage = async (f: File | undefined) => {
-    if (file.current) file.current.value = '';
-    if (!f) return;
-    setReading(true);
-    try {
-      setShot(await readPhoto(f));
-      setErrors({});
-    } catch (err) {
-      setErrors({ image_url: messageOf(err) });
-    } finally {
-      setReading(false);
-    }
-  };
 
   const run = async (work: () => Promise<string>) => {
     setBusy(true);
@@ -187,13 +168,8 @@ export function PromoEditor({ target, onClose, onSaved }: { target: PromoRow | '
   };
   const save = () =>
     run(async () => {
-      let url = shot?.url ?? '';
-      if (shot?.blob) {
-        url = await sendPhoto(shot.blob);
-        // Envoyée une fois : un nouvel essai d'enregistrement ne la renvoie pas.
-        setShot({ ...shot, url, blob: undefined });
-      }
-      await api(URL_API, { method: current ? 'PUT' : 'POST', body: { id: current?.id, data: dataOf(form, url) } });
+      const photos = await sendShots(shots, setShots);
+      await api(URL_API, { method: current ? 'PUT' : 'POST', body: { id: current?.id, data: dataOf(form, photos) } });
       return !form.published ? 'Promotion enregistrée en brouillon' : later ? 'Promotion programmée : elle démarrera seule' : 'Promotion en ligne sur l’application et le site';
     });
   const remove = () =>
@@ -209,9 +185,12 @@ export function PromoEditor({ target, onClose, onSaved }: { target: PromoRow | '
       onClose={() => (busy ? undefined : onClose())}
       title={target === 'new' ? 'Nouvelle promotion' : 'Promotion'}
       preview={
-        <Phone caption={caption}>
-          <Preview form={form} image={shot?.url ?? ''} now={now} sold={sold} products={products} />
-        </Phone>
+        <>
+          <Phone caption={caption}>
+            <Preview form={form} promo={promo} now={now} sold={sold} />
+          </Phone>
+          <DesktopPoster poster={posterOf(promo, now)} />
+        </>
       }
       footer={
         canEdit ? (
@@ -309,15 +288,19 @@ export function PromoEditor({ target, onClose, onSaved }: { target: PromoRow | '
           ))}
         </div>
         <Field label="Nom de la promotion" value={form.name} maxLength={40} placeholder="Black Friday" onValue={(name) => set({ name })} error={errors.name} hint="Le grand titre de l’affiche et de la page." />
-        <TextArea label="Texte" optional value={form.body} maxLength={120} className="!min-h-[76px]" placeholder="Trois jours pour faire le plein de saveurs." onValue={(body) => set({ body })} error={errors.body} />
-        {shot && <img src={shot.url} alt="Image de l’affiche" className="mt-3 aspect-[16/10] w-full rounded-[18px] object-cover" />}
-        <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-label="Image de l’affiche" onChange={(e) => pickImage(e.target.files?.[0])} />
-        <div className="mt-3 flex gap-2">
-          <GhostButton compact label={reading ? 'Lecture…' : shot ? 'Remplacer l’image' : 'Ajouter votre image'} disabled={reading || busy} onClick={() => file.current?.click()} />
-          {shot && <GhostButton compact label="Retirer" onClick={() => setShot(null)} />}
-        </div>
-        <p className="mt-2 px-1 text-[12.5px] leading-[18px] text-fg-faint">Facultatif. Image sans texte, horizontale (1 600 × 1 000 px) : le titre s’écrit à gauche, gardez le sujet à droite.</p>
-        <Err text={errors.image_url} />
+        <TextArea label="Sous-titre" optional value={form.body} maxLength={120} className="!min-h-[76px]" placeholder="Trois jours pour faire le plein de saveurs." onValue={(body) => set({ body })} error={errors.body} />
+        <Field label="Texte du bouton" optional value={form.button} maxLength={24} placeholder="Voir l’offre" onValue={(button) => set({ button })} error={errors.button_label} />
+        <p className="mb-1 mt-5 text-[13px] font-semibold text-fg-dim">Vos photos (sans texte dans l’image)</p>
+        <p className="mb-3 text-[12.5px] leading-[18px] text-fg-faint">Facultatif : sans photo, une image Tropicaura est utilisée.</p>
+        <PosterPhotos
+          value={shots}
+          onChange={(v) => {
+            setShots(v);
+            setErrors({});
+          }}
+          errors={errors}
+          disabled={busy || !canEdit}
+        />
         <Toggle title="Affiche en haut du Marché" detail={form.banner ? 'En grand sur l’accueil, avant les annonces.' : 'Seulement sur les produits et dans le panier.'} checked={form.banner} onChange={(banner) => set({ banner })} />
       </Block>
 
@@ -341,6 +324,7 @@ export function PromoEditor({ target, onClose, onSaved }: { target: PromoRow | '
           </div>
         )}
         <Toggle title="Promotion activée" detail={caption} checked={form.published} onChange={(published) => set({ published })} />
+        {form.published && <NotifyToggle checked={form.notify} onChange={(notify) => set({ notify })} when={later ? 'à son début' : 'dès l’enregistrement'} />}
       </Block>
 
       {current && canEdit && (
