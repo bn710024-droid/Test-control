@@ -793,6 +793,14 @@ function OrderSheet({ order: o, onClose }: { order: Order | null; onClose: () =>
                     {l.unit_price !== null ? ` × ${amount(l.unit_price, o.currency)}` : ''}
                     {l.base_price ? ` au lieu de ${amount(l.base_price, o.currency)} · ${l.promo}` : ''}
                   </span>
+                  {/* Box : ce qu'il faut mettre dedans, tel que le client l'a commandé. */}
+                  {l.contents && l.contents.length > 0 && (
+                    <ul className="mt-1.5 space-y-0.5 border-l-2 border-leaf/50 pl-2.5 text-[12.5px] leading-[18px] text-fg-dim" aria-label={`Contenu de ${l.name}`}>
+                      {l.contents.map((c) => (
+                        <li key={c}>{c}</li>
+                      ))}
+                    </ul>
+                  )}
                 </span>
                 <span className={cx('tabular shrink-0 text-[14.5px] font-extrabold', l.total === null && 'text-[12.5px] text-star')}>{l.total === null ? 'Prix à confirmer' : amount(l.total, o.currency)}</span>
               </li>

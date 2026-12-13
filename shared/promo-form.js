@@ -153,7 +153,9 @@ export function controlOrder(order, body, { doc, promos, fees = null, now = Date
 
   const cart = order.lines.map((l) => {
     const product = (doc.products ?? []).find((p) => p.id === String(l.product_id).split(':')[0]);
-    const ref = product ? { id: product.id, category: product.category } : { id: l.product_id, category: '' };
+    // Une box a son prix à elle : elle compte pour un cadeau ou une livraison offerte, jamais remisée.
+    const box = (doc.boxes ?? []).some((b) => b.id === l.product_id);
+    const ref = product ? { id: product.id, category: product.category } : { id: l.product_id, category: box ? 'box' : '' };
     const base = priceLine(doc, { line_id: l.product_id, name: l.name }, { country: isCode(body.priceCountry) ? body.priceCountry : country, zoneCountry: country, pro: false });
     const line = { ...ref, qty: l.qty, price: l.unit_price, currency, discounted: false };
     if (!base.known || base.unit_price === null || base.currency !== currency) {
@@ -161,7 +163,7 @@ export function controlOrder(order, body, { doc, promos, fees = null, now = Date
       return line;
     }
     // Deux prix admis autour de la fin d'une promotion : avec, et sans.
-    const tries = [bestDiscount(promos, ref, country, now, PROMO_GRACE_MS), bestDiscount(promos, ref, country, now)];
+    const tries = box ? [null, null] : [bestDiscount(promos, ref, country, now, PROMO_GRACE_MS), bestDiscount(promos, ref, country, now)];
     const hit = tries.map((d) => ({ d, price: d ? promoPrice(base.unit_price, currency, d.percent) : base.unit_price })).find((t) => Math.abs(t.price - (l.unit_price ?? -1)) < 0.011);
     if (!hit) {
       const due = tries[1] ? promoPrice(base.unit_price, currency, tries[1].percent) : base.unit_price;

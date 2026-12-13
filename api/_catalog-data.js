@@ -2,6 +2,7 @@ import supabase from './db-client.js';
 import { loadSeals, stateOf, AUDIENCE_KEY, proHiddenOf, rowSpace, settingKey } from './_seal.js';
 import { buildDocument, DEFAULT_RULES, zoneOf } from '../shared/catalog.js';
 import { toAppDocument } from '../shared/catalog-v2.js';
+import { boxesOnSale } from './_boxes.js';
 
 /**
  * Lignes du catalogue publié, lues une seule fois : produits non archivés, rayons, réglages demandés,
@@ -57,5 +58,7 @@ export async function loadAppDocument(space = 'b2c') {
     zones: src.zones,
     updatedAt: new Date().toISOString(),
   });
-  return toAppDocument(doc, { demoIds: new Set(), gp: [] });
+  const app = toAppDocument(doc, { demoIds: new Set(), gp: [] });
+  // Box en vente (particuliers) : leur prix sert à contrôler un panier ou une commande.
+  return space === 'b2c' ? { ...app, boxes: await boxesOnSale(src.seals) } : app;
 }

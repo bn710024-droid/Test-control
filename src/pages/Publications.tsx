@@ -12,7 +12,10 @@ import { add, arrowDown, arrowUp } from '../lib/glyphs';
 import { cx } from '../lib/ui';
 import { HomePreview, Phone, Workbench, type Slide } from '../components/Preview';
 import { DesktopPoster, HeroPoster, type Poster } from '../components/HeroPoster';
+import { BoxEditor, BoxPagePreview } from '../components/BoxEditor';
 import { NotifyToggle } from '../components/NotifyToggle';
+import { blankBox, boxDataOf, boxFormOf, type BoxData, type BoxForm } from '../lib/boxForm';
+import { useSpace } from '../lib/space';
 import { PosterPhotos } from '../components/PosterPhotos';
 import { NO_SHOTS, sendShots, shotsOf, urlsOf, type PosterShots } from '../lib/posterShots';
 import { DEFAULT_BUTTON, LinkPicker, PhotoSheet, type LinkMode, type PhotosPub } from '../components/PhotoPost';
@@ -37,21 +40,23 @@ type AnnonceData = {
   image_wide_url?: string;
   link?: LinkMode;
   button_label?: string;
+  /** Box à commander (`link: 'box'`). */
+  box?: BoxData;
 };
 type Base = { id: string; published: boolean; sort_order: number; updated_at: string; _seal?: 'ok' | 'missing' | 'invalid' };
 type VideoPub = Base & { kind: 'video'; data: VideoData; stats?: Stats };
-type AnnoncePub = Base & { kind: 'annonce'; data: AnnonceData };
+type AnnoncePub = Base & { kind: 'annonce'; data: AnnonceData; sold?: number };
 type Pub = VideoPub | AnnoncePub | PhotosPub;
 type View = 'videos' | 'photos' | 'annonces';
 
 /** Une annonce a besoin d'un produit, sauf quand c'est une image seule, sans lien. */
-const needsProduct = (d: AnnonceData) => !d.image_url || (d.link ?? 'button') !== 'none';
+const needsProduct = (d: AnnonceData) => !d.image_url || !['none', 'box'].includes(d.link ?? 'button');
 /** Le haut du Marché pour une annonce : mêmes règles que l'application et le site. */
 function posterOfAnnonce(d: Pick<AnnonceData, 'title' | 'accent' | 'kicker' | 'body' | 'image_url' | 'image_wide_url' | 'link' | 'button_label'>, product: Product | null): Poster {
   const link = d.image_url ? (d.link ?? 'button') : 'button';
   const title = d.title || (link === 'button' ? [product?.name, d.accent].filter(Boolean).join(' ') : '');
   // Sans titre ni bouton : la photo seule (le texte est déjà dedans).
-  return { photo: d.image_url, photoWide: d.image_wide_url, kicker: title ? d.kicker : '', title, body: title ? d.body : '', cta: link === 'button' ? d.button_label || DEFAULT_BUTTON : null };
+  return { photo: d.image_url, photoWide: d.image_wide_url, kicker: title ? d.kicker : '', title, body: title ? d.body : '', cta: link === 'button' || link === 'box' ? d.button_label || DEFAULT_BUTTON : null };
 }
 /** Le bandeau d'une annonce, ou `null` si elle ne peut pas s'afficher (produit retiré de la vente). */
 function slideOf(a: AnnoncePub, byId: Map<string, Product>): Slide | null {
@@ -473,7 +478,7 @@ export default function Publications() {
                       <Chip>Position {i + 1}</Chip>
                       {a._seal && a._seal !== 'ok' && <Chip tone="danger">À valider</Chip>}
                       {a.data.demo && <Chip>Exemple de l’application</Chip>}
-                      {a.data.image_url && <Chip>{(a.data.link ?? 'button') === 'none' ? 'Sans lien' : `${a.data.link === 'tap' ? 'Toucher l’image' : 'Bouton'} → ${product?.name ?? '?'}`}</Chip>}
+                      {a.data.image_url && <Chip>{(a.data.link ?? 'button') === 'none' ? 'Sans lien' : a.data.link === 'box' ? `Box · ${a.sold ?? 0}${a.data.box?.stock ? ` / ${a.data.box.stock}` : ''} vendue${(a.sold ?? 0) > 1 ? 's' : ''}` : `${a.data.link === 'tap' ? 'Toucher l’image' : 'Bouton'} → ${product?.name ?? '?'}`}</Chip>}
                       {!product && needsProduct(a.data) && <Chip tone="star">Produit introuvable</Chip>}
                       {product && (!product.available || product.archived) && <Chip tone="star">Produit non commercialisé</Chip>}
                     </span>
@@ -749,6 +754,8 @@ function AnnonceSheet({ target, onClose, onSaved, products, byId, others }: {
   const blank = () => ({ link: 'none' as LinkMode, button_label: '', product_id: '', kicker: '', title: '', body: '', published: true, notify: false, duration: '7' as DurationChoice, until: toLocalInput(Date.now() + 7 * DAY) });
   const [form, setForm] = useState(blank);
   const [shots, setShots] = useState<PosterShots>(NO_SHOTS);
+  const [box, setBox] = useState<BoxForm>(blankBox);
+  const { space } = useSpace();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
@@ -760,6 +767,7 @@ function AnnonceSheet({ target, onClose, onSaved, products, byId, others }: {
     const ended = current ? annonceState(current) === 'ended' : false;
     const d = current?.data;
     setShots(shotsOf(d));
+    setBox(boxFormOf(d?.box));
     // Ancienne annonce au modèle : son titre venait du produit et de l'accroche.
     const oldTitle = d && (!d.image_url || (d.link ?? 'button') === 'button') ? [byId.get(d.product_id)?.name, d.accent].filter(Boolean).join(' ').slice(0, 40) : '';
     setForm(
@@ -785,13 +793,15 @@ function AnnonceSheet({ target, onClose, onSaved, products, byId, others }: {
   const willShow = form.published && !endPassed;
 
   const hasPhoto = !!(shots.phone || shots.wide);
-  const hasProduct = form.link !== 'none';
+  const isBox = form.link === 'box';
+  const hasProduct = form.link !== 'none' && !isBox;
 
   const save = async () => {
     const found: Record<string, string> = {};
     if (!hasPhoto) found.image_url = 'Ajoutez au moins une photo.';
     if (hasProduct && !form.product_id) found.product_id = 'Choisissez le produit à ouvrir.';
-    if (form.body.trim() && !form.title.trim()) found.title = 'Écrivez un titre : sans lui, le sous-titre ne s’affiche pas.';
+    if (isBox && !form.title.trim()) found.title = 'Donnez un titre à la box : c’est son nom dans le panier et la commande.';
+    else if (form.body.trim() && !form.title.trim()) found.title = 'Écrivez un titre : sans lui, le sous-titre ne s’affiche pas.';
     if (form.duration === 'date' && !Number.isFinite(new Date(form.until).getTime())) found.ends_at = 'Indiquez la date et l’heure de fin.';
     else if (form.published && endPassed) found.ends_at = 'Cette date de fin est déjà passée : choisissez une durée à venir.';
     setErrors(found);
@@ -810,7 +820,8 @@ function AnnonceSheet({ target, onClose, onSaved, products, byId, others }: {
         body: form.body,
         ...photos,
         link: form.link,
-        button_label: form.link === 'button' ? form.button_label : '',
+        button_label: form.link === 'button' || isBox ? form.button_label : '',
+        ...(isBox ? { box: boxDataOf(box) } : null),
         notify: form.notify,
         demo: false,
         starts_at,
@@ -849,7 +860,7 @@ function AnnonceSheet({ target, onClose, onSaved, products, byId, others }: {
   const selfKey = current?.id ?? 'nouvelle';
   const ordered = current ? others : [...others, null];
   const filled = hasPhoto || form.title ? form : { ...form, title: 'Box surprise', body: 'Le meilleur du Sénégal, dans une seule boîte.' };
-  const button = form.link === 'button' ? form.button_label || DEFAULT_BUTTON : null;
+  const button = form.link === 'button' || isBox ? form.button_label || DEFAULT_BUTTON : null;
   const self: Slide = {
     key: selfKey,
     poster: { ...posterOfAnnonce({ ...filled, accent: '', ...urlsOf(shots) }, hasProduct ? (byId.get(form.product_id) ?? null) : null), cta: button },
@@ -877,6 +888,7 @@ function AnnonceSheet({ target, onClose, onSaved, products, byId, others }: {
           <Phone caption={caption}>
             <HomePreview slides={slides} focus={willShow ? selfKey : undefined} />
           </Phone>
+          {isBox && <BoxPagePreview title={form.title} value={box} products={products} />}
           <DesktopPoster poster={self.poster} />
         </>
       }
@@ -910,6 +922,7 @@ function AnnonceSheet({ target, onClose, onSaved, products, byId, others }: {
         <Field label="Petit texte au-dessus" optional value={form.kicker} maxLength={40} placeholder="Nouveau" onValue={(v) => setForm((f) => ({ ...f, kicker: v }))} error={errors.kicker || undefined} />
         <p className="mb-2 mt-4 text-[13px] font-semibold text-fg-dim">Quand le client touche l’annonce</p>
         <LinkPicker
+          withBox={space === 'b2c'}
           link={form.link}
           productId={form.product_id}
           buttonLabel={form.button_label}
@@ -921,6 +934,19 @@ function AnnonceSheet({ target, onClose, onSaved, products, byId, others }: {
           }}
         />
       </div>
+
+      {isBox && (
+        <BoxEditor
+          value={box}
+          onChange={(v) => {
+            setBox(v);
+            setErrors((e) => ({ ...e, box_items: '', box_prices: '', box_stock: '', box_details: '' }));
+          }}
+          products={products.filter((p) => p.available && !p.archived)}
+          errors={errors}
+          sold={current?.sold ?? 0}
+        />
+      )}
 
       <div className="card mx-5 mt-3.5 p-[18px]">
         <h3 className="font-display text-[19px] font-semibold leading-6">Durée d’affichage</h3>

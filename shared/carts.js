@@ -12,6 +12,7 @@
  *  - message de relance pré-rempli (WhatsApp, appel, e-mail).
  */
 
+import { boxPrice } from './box.js';
 import { currencyOf, packVisibleIn } from './zones.js';
 
 export const CART_ACTIVE_MS = 24 * 3600 * 1000;
@@ -137,6 +138,13 @@ export function priceLine(doc, line, who) {
   const country = who.country || null;
   const p = (Array.isArray(doc?.products) ? doc.products : []).find((x) => x.id === pid);
   const none = { known: false, name: line.name || pid, format_label: line.format_label ?? null, mode: null, unit: 'kg', noun: null, unit_price: null, currency: 'EUR' };
+  // Box d'une annonce : un prix par devise, dans celle du compte du client.
+  const box = who.pro ? null : (doc?.boxes ?? []).find((b) => b.id === pid);
+  if (box) {
+    const cur = currencyOf(who.zoneCountry || country);
+    const price = boxPrice(box.box, cur);
+    return price === null ? none : { known: true, name: box.name, format_label: null, mode: null, unit: 'unit', noun: ['box', 'box'], unit_price: price, currency: cur };
+  }
   if (!p || !p.available || !visibleIn(p.visibility, country)) return none;
 
   if (!who.pro) {

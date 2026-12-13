@@ -4,6 +4,8 @@ import { preflight, requireAdmin, optionalAdmin, readBody, log, serverError } fr
 import { loadSeals, stateOf, sealRows, unseal , spaceOf, rowSpace } from './_seal.js';
 import { tooMany } from './_limit.js';
 import { annonceState } from '../shared/orders.js';
+import { validateBox } from '../shared/box-form.js';
+import { soldBoxes } from './_boxes.js';
 import { announce, annonceNotice, pushHandler } from './_push.js';
 import { promotionsHandler } from './_promotions.js';
 
@@ -82,18 +84,18 @@ function validateVideo(src) {
 
 /** Ce qui se passe quand le client touche une publication : rien, un bouton, ou la photo elle-même. */
 function validateLink(src, productIds, errors, fallback) {
-  const link = LINKS.includes(src.link) ? src.link : fallback;
-  const productId = link === 'none' ? '' : str(src.product_id);
-  if (link !== 'none') {
+  const link = [...LINKS, 'box'].includes(src.link) ? src.link : fallback;
+  const productId = link === 'none' || link === 'box' ? '' : str(src.product_id);
+  if (link !== 'none' && link !== 'box') {
     if (!productId) errors.product_id = 'Choisissez le produit à ouvrir.';
     else if (!productIds.includes(productId)) errors.product_id = 'Ce produit n’existe plus au catalogue.';
   }
-  const label = link === 'button' ? str(src.button_label) : '';
+  const label = link === 'button' || link === 'box' ? str(src.button_label) : '';
   if (label.length > 24) errors.button_label = 'Texte du bouton : 24 caractères au plus.';
   return { link, product_id: productId, button_label: label };
 }
 
-function validateAnnonce(src, productIds) {
+function validateAnnonce(src, productIds, space) {
   const errors = {};
   const imageUrl = str(src.image_url);
   const wideUrl = imageUrl ? str(src.image_wide_url) : '';
@@ -109,6 +111,13 @@ function validateAnnonce(src, productIds) {
   const body = str(src.body);
   // Le modèle a toujours un produit et un bouton ; une image peut se suffire à elle-même.
   const target = validateLink(imageUrl ? src : { ...src, link: 'button', button_label: '' }, productIds, errors, 'button');
+  // Une box se vend : particuliers seulement, avec un nom (il figure sur la commande).
+  let box = null;
+  if (target.link === 'box') {
+    if (space !== 'b2c') errors.link = 'Les box sont réservées aux particuliers.';
+    if (!title) errors.title = 'Donnez un titre à la box : c’est son nom dans le panier et la commande.';
+    box = validateBox(src.box, productIds, errors);
+  }
   if (errors.product_id && !imageUrl && !str(src.product_id)) errors.product_id = 'Choisissez le produit mis en avant.';
   if (!body && !imageUrl) errors.body = 'Écrivez le texte de l’annonce.';
   else if (body.length > 120) errors.body = 'Texte : 120 caractères au plus (deux lignes dans le bandeau).';
@@ -121,7 +130,7 @@ function validateAnnonce(src, productIds) {
   const endsAt = date(src.ends_at);
   if (src.ends_at && !endsAt) errors.ends_at = 'Date de fin illisible.';
   else if (endsAt && startsAt && new Date(endsAt) <= new Date(startsAt)) errors.ends_at = 'La fin doit venir après le début.';
-  return { errors, value: { ...target, accent, ...(kicker ? { kicker } : null), ...(title ? { title } : null), body, image_url: imageUrl, ...(wideUrl ? { image_wide_url: wideUrl } : null), notify: src.notify === true, demo: src.demo === true, starts_at: startsAt, ends_at: endsAt } };
+  return { errors, value: { ...target, ...(box ? { box } : null), accent, ...(kicker ? { kicker } : null), ...(title ? { title } : null), body, image_url: imageUrl, ...(wideUrl ? { image_wide_url: wideUrl } : null), notify: src.notify === true, demo: src.demo === true, starts_at: startsAt, ends_at: endsAt } };
 }
 
 function validatePhotos(src) {
@@ -256,12 +265,12 @@ const nameOf = (kind, data) =>
 const filesOf = (kind, data) =>
   (kind === 'video' ? [data?.videoUrl, data?.posterUrl] : kind === 'photos' ? (data?.images ?? []).map((i) => i.url) : [data?.image_url, data?.image_wide_url]).filter(Boolean);
 
-async function check(kind, data) {
+async function check(kind, data, space) {
   if (kind === 'video') return validateVideo(data);
   if (kind === 'photos') return validatePhotos(data);
-  const products = await supabase.from('products').select('id');
+  const products = await supabase.from('products').select('*');
   if (products.error) throw products.error;
-  return validateAnnonce(data, products.data.map((p) => p.id));
+  return validateAnnonce(data, products.data.filter((p) => rowSpace(p) === space).map((p) => p.id), space);
 }
 
 /**
@@ -397,9 +406,9 @@ export default async function handler(req, res) {
             })),
         });
       }
-      const stats = await loadStats();
+      const [stats, sold] = await Promise.all([loadStats(), soldBoxes()]);
       return res.status(200).json(
-        all.data.map((r) => ({ ...r, _seal: stateOf('publications', r, seals), ...(hasStats(r) ? { stats: stats[r.id] ?? { views: 0, likes: 0, comments: 0 } } : null) })),
+        all.data.map((r) => ({ ...r, _seal: stateOf('publications', r, seals), ...(hasStats(r) ? { stats: stats[r.id] ?? { views: 0, likes: 0, comments: 0 } } : null), ...(r.data?.link === 'box' ? { sold: sold.get(r.id) ?? 0 } : null) })),
       );
     }
 
@@ -425,7 +434,7 @@ export default async function handler(req, res) {
       }
 
       if (!KINDS.includes(body.kind)) return res.status(400).json({ error: 'Type de publication inconnu.' });
-      const checked = await check(body.kind, body.data || {});
+      const checked = await check(body.kind, body.data || {}, space);
       if (Object.keys(checked.errors).length > 0) {
         return res.status(400).json({ error: Object.values(checked.errors)[0], fields: checked.errors });
       }
@@ -479,7 +488,7 @@ export default async function handler(req, res) {
       const current = all.data.find((r) => r.id === body.id);
       if (!current) return res.status(404).json({ error: 'Publication introuvable : elle a peut-être été supprimée.' });
       const merged = { ...current.data, ...(body.data && typeof body.data === 'object' ? body.data : {}) };
-      const checked = await check(current.kind, merged);
+      const checked = await check(current.kind, merged, space);
       if (Object.keys(checked.errors).length > 0) {
         return res.status(400).json({ error: Object.values(checked.errors)[0], fields: checked.errors });
       }

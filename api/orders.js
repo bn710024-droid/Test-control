@@ -1,4 +1,5 @@
 import { pushToAccount } from './_push.js';
+import { fillBoxes, recountBoxes } from './_boxes.js';
 import crypto from 'node:crypto';
 import supabase from './db-client.js';
 import { preflight, requireAdmin, optionalAdmin, readBody, log, serverError } from './_lib.js';
@@ -468,6 +469,8 @@ async function receive(req, body, res) {
   if (findError) throw findError;
   if (existing) return res.status(200).json({ ok: true, reference: order.number, duplicate: true });
 
+  // Contenu des box commandées, figé dans la commande. Une panne ici ne fait jamais perdre la commande.
+  await fillBoxes(order).catch((err) => console.error('Contenu de la box non noté :', err?.message || err));
   // Prix, cadeaux et livraison offerte refaits par la tour : un écart est signalé à l'équipe.
   const control = await checkOrder(order, body);
   if (control) {
@@ -476,6 +479,7 @@ async function receive(req, body, res) {
   }
   await save(id, order);
   await recountPromotions((order.promos ?? []).map((p) => p.id), loadAll);
+  await recountBoxes(order.lines, loadAll);
   return res.status(201).json({ ok: true, reference: order.number });
 }
 
@@ -1034,7 +1038,10 @@ export default async function handler(req, res) {
           if (notice) await pushToAccount(next.customer?.account_id, { ...notice, reference: next.number });
         }
         // Annulée (ou rétablie) : elle rend (ou reprend) sa place dans les promotions limitées.
-        if ((next.status === 'annulee') !== (current.status === 'annulee')) await recountPromotions((current.promos ?? []).map((p) => p.id), loadAll);
+        if ((next.status === 'annulee') !== (current.status === 'annulee')) {
+          await recountPromotions((current.promos ?? []).map((p) => p.id), loadAll);
+          await recountBoxes(current.lines, loadAll);
+        }
       }
       return res.status(200).json({ ...next, id: row.id, received_at: row.received_at, delivery_mode: deliveryMode(next, (await loadLogistics()).gpDelivery) });
     }
@@ -1071,6 +1078,7 @@ export default async function handler(req, res) {
       if (removeError) throw removeError;
       await log(admin, 'delete', 'order', row.id, `Commande ${current?.number ?? ''} supprimée définitivement`);
       await recountPromotions((current?.promos ?? []).map((p) => p.id), loadAll);
+      await recountBoxes(current?.lines, loadAll);
       return res.status(200).json({ ok: true });
     }
 

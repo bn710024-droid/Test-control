@@ -134,4 +134,4 @@ export async function announce(items, now = Date.now()) {
 }
 
 /** Annonce en cours → notification. Sans titre, il n'y a rien à écrire : pas d'envoi. */
-export const annonceNotice = (r) => ({ id: r.id, at: r.data.title ? r.data.notify_at : null, since: r.data.starts_at, space: rowSpace(r), title: r.data.title, body: r.data.body || 'À découvrir sur le Marché.', open: r.data.product_id ? `produit:${r.data.product_id}` : 'marche' });
+export const annonceNotice = (r) => ({ id: r.id, at: r.data.title ? r.data.notify_at : null, since: r.data.starts_at, space: rowSpace(r), title: r.data.title, body: r.data.body || 'À découvrir sur le Marché.', open: r.data.link === 'box' ? `box:${r.id}` : r.data.product_id ? `produit:${r.data.product_id}` : 'marche' });

@@ -9,6 +9,8 @@ import { resolveDocument } from '../shared/resolve.js';
 import { publishedPayments } from '../shared/payments.js';
 import { transportZonesOf } from '../shared/transport.js';
 import { livePromotions } from './_promotions.js';
+import { withoutSoldOut } from './_boxes.js';
+import { publishedBox } from '../shared/box-form.js';
 import { announce, annonceNotice } from './_push.js';
 
 /**
@@ -84,7 +86,8 @@ export default async function handler(req, res) {
     const visible = new Set(doc.products.filter((p) => p.available).map((p) => p.id));
     // Seules les annonces en cours sont publiées : activées, commencées et pas encore terminées.
     // Aucune annonce en cours → liste vide → l'application n'affiche pas de bandeau.
-    const liveAds = annonces.data.filter((r) => stateOf('publications', r, seals) === 'ok' && annonceState(r) === 'live');
+    const liveAds = await withoutSoldOut(annonces.data.filter((r) => stateOf('publications', r, seals) === 'ok' && annonceState(r) === 'live'));
+    const nameOf = (id) => okProducts.find((p) => p.id === id)?.name;
     await announce(liveAds.map(annonceNotice));
     // `campaigns` : les annonces au modèle (produit + texte), seules comprises par une application
     // qui n'a pas le dernier correctif.
@@ -94,14 +97,15 @@ export default async function handler(req, res) {
     // `banners` : toutes les annonces en cours, dans l'ordre du bandeau — modèle et image de l'équipe.
     // Une image sans lien n'a pas de produit (`id: null`) ; `link` dit ce que fait un toucher.
     doc.banners = liveAds
-      .filter((r) => (r.data?.image_url && (r.data.link ?? 'button') === 'none') || visible.has(r.data?.product_id))
+      .filter((r) => (r.data?.image_url && ['none', 'box'].includes(r.data.link ?? 'button')) || visible.has(r.data?.product_id))
       .map((r) => {
         // Une seule des deux photos suffit : elle sert aussi à l'autre écran.
         const image = r.data.image_url || r.data.image_wide_url || null;
         const link = image ? (r.data.link ?? 'button') : 'button';
         return {
           key: r.id,
-          id: link === 'none' ? null : r.data.product_id,
+          id: link === 'none' || link === 'box' ? null : r.data.product_id,
+          ...(link === 'box' && r.data.box ? { box: publishedBox(r.data.box, nameOf) } : null),
           accent: r.data.accent ?? '',
           kicker: r.data.kicker ?? '',
           title: r.data.title ?? '',
@@ -111,7 +115,7 @@ export default async function handler(req, res) {
           imageUrl: image,
           imageWideUrl: r.data.image_wide_url || null,
           link,
-          buttonLabel: image && link === 'button' ? r.data.button_label || 'Découvrir' : null,
+          buttonLabel: image && (link === 'button' || link === 'box') ? r.data.button_label || 'Découvrir' : null,
         };
       });
     // Produit introuvable : le message qui demande au client quel produit il recherche, et la

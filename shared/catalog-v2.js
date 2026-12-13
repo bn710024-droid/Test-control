@@ -155,11 +155,11 @@ export function productOf(p, demoIds) {
  */
 export function campaignsOf(banners) {
   return (Array.isArray(banners) ? banners : [])
-    .filter((b) => (typeof b?.id === 'string' && b.id) || (b?.imageUrl && b.link === 'none'))
+    .filter((b) => (typeof b?.id === 'string' && b.id) || (b?.imageUrl && (b.link === 'none' || (b.link === 'box' && b.box))))
     .map((b) => ({
-      id: b.link === 'none' ? null : b.id,
+      id: b.link === 'none' || b.link === 'box' ? null : b.id,
       key: b.key,
-      link: b.imageUrl ? (b.link === 'tap' || b.link === 'none' ? b.link : 'button') : 'button',
+      link: b.imageUrl ? (b.link === 'tap' || b.link === 'none' || b.link === 'box' ? b.link : 'button') : 'button',
       accent: b.accent ?? '',
       // Surtitre et titre réglés dans la tour ; absents, l'application les déduit du produit.
       ...(b.kicker ? { kicker: b.kicker } : null),
@@ -169,6 +169,7 @@ export function campaignsOf(banners) {
       ...(b.imageUrl ? { photo: { url: b.imageUrl } } : null),
       ...(b.imageWideUrl ? { photoWide: { url: b.imageWideUrl } } : null),
       ...(b.link ? { link: b.link } : null),
+      ...(b.link === 'box' ? { box: b.box } : null),
       enabled: true,
       ...(b.startsAt ? { startsAt: b.startsAt } : null),
       ...(b.endsAt ? { endsAt: b.endsAt } : null),

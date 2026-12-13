@@ -20,6 +20,8 @@ export type OrderLine = {
   /** Prix avant remise, et la promotion qui l'a baissé. */
   base_price?: number;
   promo?: string;
+  /** Box d'une annonce : ses produits et leurs quantités. */
+  contents?: string[];
 };
 
 export type Order = {
