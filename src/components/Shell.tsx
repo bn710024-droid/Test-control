@@ -25,13 +25,17 @@ export function Backdrop({ tint }: { tint?: string }) {
   );
 }
 
-/** Nom de la marque dans sa voix « étiquette », suivi du nom de l'espace. */
-export function Wordmark({ compact, responsive }: { compact?: boolean; responsive?: boolean }) {
+/** Nom de la marque dans sa voix « étiquette », suivi du nom de l'espace ; `brandOnly` : la marque seule (barre du haut, déjà pleine). */
+export function Wordmark({ compact, brandOnly }: { compact?: boolean; brandOnly?: boolean }) {
   return (
     <span className="flex min-w-0 items-center gap-3">
       <span className={cx('poster-voice leading-none tracking-[0.1em]', compact ? 'text-[25px]' : 'text-[30px]')}>Tropicaura</span>
-      <span className={cx('h-px w-[22px] shrink-0 bg-line-strong', responsive && 'hidden min-[1360px]:block')} />
-      <span className={cx('label-voice truncate text-leaf', compact ? 'text-[12.5px]' : 'text-[13.5px]', responsive && 'hidden min-[1360px]:block')}>Tour de contrôle</span>
+      {!brandOnly && (
+        <>
+          <span className="h-px w-[22px] shrink-0 bg-line-strong" />
+          <span className={cx('label-voice truncate text-leaf', compact ? 'text-[12.5px]' : 'text-[13.5px]')}>Tour de contrôle</span>
+        </>
+      )}
     </span>
   );
 }
@@ -169,9 +173,9 @@ function DesktopBar({ badge, flow }: { badge: number; flow?: boolean }) {
   const underline = <motion.span layoutId="trait-actif" initial={false} className="absolute inset-x-[18px] bottom-[3px] h-0.5 bg-leaf" style={{ borderRadius: 2 }} transition={pillMotion} />;
   return (
     <header className={cx('z-30 hidden h-[76px] items-center justify-center border-b border-line bg-[rgba(11,14,9,0.86)] backdrop-blur-md lg:flex', flow ? 'relative' : 'sticky top-0')} data-barre="menu">
-      <div className="flex w-full max-w-[1400px] items-center gap-3 px-5 min-[1100px]:gap-6 min-[1100px]:px-8">
+      <div className="flex w-full max-w-[1400px] items-center gap-3 px-5 min-[1180px]:gap-6 min-[1180px]:px-8">
         <NavLink to={home} className="flex min-h-11 shrink-0 items-center" aria-label="Tropicaura, tour de contrôle : accueil">
-          <Wordmark responsive />
+          <Wordmark brandOnly />
         </NavLink>
         <SpaceSwitch />
         <nav aria-label="Navigation principale" className="flex min-w-0 flex-1 items-center justify-center gap-1">
