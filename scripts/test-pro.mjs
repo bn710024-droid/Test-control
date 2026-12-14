@@ -86,4 +86,23 @@ t('textes de prix', () => {
   assert.equal(proPriceText(null, 'EUR'), 'Prix sur demande');
 });
 
+t('certificats : expiré ou caché jamais publié, badge GlobalG.A.P suivi du certificat', () => {
+  const cert = (x) => ({ name: 'GlobalG.A.P', number: 'TEST', holder: '', until: '2999-01-01', image: 'https://x.test/c.webp', shown: true, ...x });
+  const doc = (list, more) => proToDoc(validatePro({ ...emptyPro(), certificates: list, ...more }).value);
+  assert.equal(doc([cert()]).certificates.length, 1);
+  assert.equal(doc([cert()]).globalgap, true);
+  assert.equal('shown' in doc([cert()]).certificates[0], false);
+  assert.equal(doc([cert({ until: '2020-01-01' })], { globalgap: true }).globalgap, false);
+  assert.equal(doc([cert({ shown: false })]).certificates.length, 0);
+  assert.equal(doc([], { globalgap: true }).globalgap, true);
+  assert.ok(validatePro({ ...emptyPro(), certificates: [cert({ name: '' })] }).errors['pro.certificates.0.name']);
+  assert.ok(validatePro({ ...emptyPro(), certificates: [cert({ image: 'javascript:x' })] }).errors['pro.certificates.0.image']);
+});
+
+t('campagne : compte à rebours allumé par défaut, réglable ; ancienne fiche acceptée', () => {
+  assert.equal(validatePro({ campaign: { start: '2027-01-15', end: null } }).value.campaign.countdown, true);
+  assert.equal(validatePro({ campaign: { countdown: false } }).value.campaign.countdown, false);
+  assert.deepEqual(proToDoc({ ...emptyPro(), certificates: undefined }).certificates, []);
+});
+
 console.log(`\n${n} vérifications réussies`);

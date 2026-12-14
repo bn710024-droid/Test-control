@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Reorder } from 'framer-motion';
 import { api, messageOf } from '../../lib/api';
 import supabase from '../../lib/supabase';
-import { prepareImage } from '../../lib/image';
+import { readVideo } from '../../lib/videoFile';
+import { campaignText } from '../../lib/proForm';
+import { readPhoto } from '../PhotoPost';
 import { useToast } from '../../contexts/ToastContext';
 import { GhostButton, Segmented } from '../ui';
 import { cx, glow } from '../../lib/ui';
@@ -55,7 +57,7 @@ export function TagInput({ label, values, onChange, placeholder }: { label: stri
 
 // ───────────── Galerie de la fiche : photos et vidéos, glisser pour l'ordre, légende courte
 
-async function sendFile(kind: 'photo' | 'video', blob: Blob, contentType: string) {
+export async function sendFile(kind: 'photo' | 'video' | 'poster', blob: Blob, contentType: string) {
   const { path, token, url } = await api<{ path: string; token: string; url: string }>('/api/publications', { method: 'POST', body: { action: 'upload-url', kind, contentType } });
   const { error } = await supabase.storage.from('publications').uploadToSignedUrl(path, token, blob, { contentType });
   if (error) throw new Error(kind === 'video' ? 'L’envoi de la vidéo a échoué. Réessayez.' : 'L’envoi de la photo a échoué. Réessayez.');
@@ -82,9 +84,9 @@ export function MediaEditor({ media, onChange }: { media: ProMedia[]; onChange: 
     if (!file) return;
     setBusy('photo');
     try {
-      const prepared = await prepareImage(file);
-      const url = await sendFile('photo', prepared.blob, prepared.blob.type || 'image/webp');
-      push([...items, { key: url, kind: 'photo', url, caption: '', ratio: prepared.ratio }]);
+      const shot = await readPhoto(file, 2000);
+      const url = await sendFile('photo', shot.blob as Blob, shot.blob?.type || 'image/webp');
+      push([...items, { key: url, kind: 'photo', url, caption: '', ratio: shot.width / shot.height }]);
     } catch (e) {
       toast(messageOf(e), { tone: 'error' });
     } finally {
@@ -97,8 +99,11 @@ export function MediaEditor({ media, onChange }: { media: ProMedia[]; onChange: 
     if (file.size > 200 * 1024 * 1024) return toast('Vidéo trop lourde : 200 Mo au plus.', { tone: 'error' });
     setBusy('video');
     try {
+      const video = await readVideo(file);
       const url = await sendFile('video', file, file.type || 'video/mp4');
-      push([...items, { key: url, kind: 'video', url, caption: '' }]);
+      // Image d'attente, prise dans la vidéo : la fiche s'affiche sans charger la vidéo.
+      const poster = video.poster ? await sendFile('poster', video.poster, video.poster.type || 'image/webp') : undefined;
+      push([...items, { key: url, kind: 'video', url, caption: '', ...(poster ? { poster } : null), ...(video.width && video.height ? { ratio: video.width / video.height } : null) }]);
     } catch (e) {
       toast(messageOf(e), { tone: 'error' });
     } finally {
@@ -111,13 +116,13 @@ export function MediaEditor({ media, onChange }: { media: ProMedia[]; onChange: 
     <>
       {items.length > 0 && (
         <Reorder.Group axis="y" values={items} onReorder={push} className="mt-3 flex flex-col gap-2" as="div">
-          {items.map((m) => (
+          {items.map((m, i) => (
             <Reorder.Item key={m.key} value={m} as="div" className="flex cursor-grab items-center gap-3 rounded-[16px] border border-line bg-black/15 p-2.5 active:cursor-grabbing">
               <span className="h-14 w-14 shrink-0 overflow-hidden rounded-[12px] bg-black/30">
-                {m.kind === 'video' ? <video src={m.url} muted preload="metadata" className="h-full w-full object-cover" /> : <img src={m.url} alt="" className="h-full w-full object-cover" />}
+                {m.kind === 'video' && !m.poster ? <video src={m.url} muted preload="metadata" className="h-full w-full object-cover" /> : <img src={m.poster ?? m.url} alt="" className="h-full w-full object-cover" />}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[12px] font-bold uppercase tracking-wide text-fg-faint">{m.kind === 'video' ? 'Vidéo' : 'Photo'}</span>
+                <span className="block text-[12px] font-bold uppercase tracking-wide text-fg-faint">{m.kind === 'video' ? 'Vidéo' : 'Photo'}{i === 0 && <span className="text-star"> · grande image de la fiche</span>}</span>
                 <input
                   value={m.caption}
                   maxLength={PRO_LIMITS.caption}
@@ -141,7 +146,7 @@ export function MediaEditor({ media, onChange }: { media: ProMedia[]; onChange: 
       </div>
       <input ref={photoInput} type="file" accept="image/png,image/webp,image/jpeg" className="sr-only" tabIndex={-1} aria-label="Choisir une photo" onChange={(e) => addPhoto(e.target.files?.[0])} />
       <input ref={videoInput} type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" tabIndex={-1} aria-label="Choisir une vidéo" onChange={(e) => addVideo(e.target.files?.[0])} />
-      <p className="mt-2 px-1 text-[12.5px] leading-[18px] text-fg-faint">Glissez une ligne pour changer l’ordre. Vue en défilement horizontal dans l’application ; une vidéo s’ouvre en plein écran.</p>
+      <p className="mt-2 px-1 text-[12.5px] leading-[18px] text-fg-faint">La première s’affiche en grand en haut de la fiche, les autres juste dessous. Glissez une ligne pour changer l’ordre.</p>
     </>
   );
 }
@@ -157,17 +162,6 @@ export function GapBadge({ small }: { small?: boolean }) {
   );
 }
 
-// ───────────── Compte à rebours (statut « Bientôt » + date de début)
-
-export function countdownText(start: string | null, now = Date.now()) {
-  if (!start) return null;
-  const ms = new Date(`${start}T00:00:00`).getTime() - now;
-  if (!Number.isFinite(ms) || ms <= 0) return null;
-  const days = Math.floor(ms / 86400000);
-  const hours = Math.floor((ms % 86400000) / 3600000);
-  return days > 0 ? `Début dans ${days} j ${hours} h` : `Début dans ${hours} h`;
-}
-
 // ───────────── Aperçu pro : la fiche vue sur téléphone, depuis un pays
 
 const VIEWS = [
@@ -180,14 +174,15 @@ const VIEWS = [
 export function ProPreview({ name, variety, origin, tint, src, pro, available }: { name: string; variety: string; origin: string; tint: string; src: string | null; pro: ProSheet; available: boolean }) {
   const [country, setCountry] = useState<(typeof VIEWS)[number]['code']>('FR');
   const offers = proOffersFor(pro, country);
-  const countdown = pro.status === 'bientot' ? countdownText(pro.campaign.start) : null;
+  const countdown = pro.campaign.countdown === false ? null : campaignText(pro.campaign.start ?? '', pro.campaign.end ?? '');
+  const hero = pro.media[0];
   const unitText = (u: 'kg' | 'conteneur', n: number | null) => (n === null ? '—' : `${n.toLocaleString('fr-FR')} ${u === 'kg' ? 'kg' : n > 1 ? 'conteneurs' : 'conteneur'}`);
   return (
     <div className="mt-3">
       <Segmented label="Vu depuis" full value={country} onChange={setCountry} options={VIEWS.map((v) => ({ value: v.code, label: v.label }))} />
       <div className="mx-auto mt-4 w-full max-w-[340px] overflow-hidden rounded-[34px] border border-line-strong bg-[#0d1009] p-4 shadow-[0_30px_80px_rgba(0,0,0,0.45)]">
         <div className="relative grid h-[180px] place-items-center overflow-hidden rounded-[24px]" style={{ backgroundImage: glow(tint || '#7AAA2C', 0.4) }}>
-          {src ? <img src={src} alt="" className="max-h-[150px] max-w-[70%] object-contain" /> : <span className="text-[13px] text-fg-faint">Sans photo</span>}
+          {hero && (hero.kind === 'photo' || hero.poster) ? <img src={hero.poster ?? hero.url} alt="" className="absolute inset-0 h-full w-full object-cover" /> : src ? <img src={src} alt="" className="max-h-[150px] max-w-[70%] object-contain" /> : <span className="text-[13px] text-fg-faint">Sans photo</span>}
           <span className="absolute left-3 top-3 rounded-full bg-black/55 px-3 py-1 text-[12px] font-extrabold text-star">{proStatusLabel(pro.status)}</span>
         </div>
         {countdown && <p className="mt-2.5 text-center text-[13px] font-extrabold text-star">{countdown}</p>}

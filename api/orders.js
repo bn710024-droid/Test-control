@@ -24,6 +24,7 @@ import { clientNotice, isSenegal, PRO_STAGES, isProStage, proStageOf, proStageFr
  *           du client — uniquement la référence, le statut et ses dates, aucune donnée personnelle.
  *           Particuliers, depuis le suivi : `{ action: 'note-livreur', compte, reference, texte }` (note
  *           pour le livreur, 200 caractères, modifiable jusqu'à « expédiée ») et
+ *           Pros : `{ action: 'contact-pro', compte, reference, whatsapp }` (numéro corrigé par le client).
  *           `{ action: 'avis-livreur', compte, reference, etoiles, commentaire }` (une fois, une fois livrée).
  *  PUT    : suivi d'une commande (équipe) — paiement reçu, étape, livreur, arrivée estimée, transport
  *           montré au client, aéroport, message au GP ;
@@ -276,15 +277,15 @@ const NOTE_MAX = 200;
 const REVIEW_MAX = 300;
 
 /**
- * Écriture du client sur une de ses commandes de particulier (jamais une demande pro), sur la copie la
+ * Écriture du client sur une de ses commandes (`pro` : sur une de ses demandes pro), sur la copie la
  * plus récente et seulement si personne ne l'a modifiée entre la lecture et l'écriture.
  * `change(commande)` rend `{ next }` (la commande modifiée, ou `null` si rien ne change) ou `{ status, error }`.
  */
-async function clientWrite(body, res, change) {
+async function clientWrite(body, res, change, pro = false) {
   const account = clip(String(body.compte ?? ''), 80);
   const reference = clip(String(body.reference ?? ''), 60);
   if (account.length < 6 || !reference) return res.status(400).json({ error: 'Compte ou référence manquant.' });
-  const found = (await loadAll()).find((o) => o.customer.account_id === account && o.number === reference && o.type !== 'pro');
+  const found = (await loadAll()).find((o) => o.customer.account_id === account && o.number === reference && (o.type === 'pro') === pro);
   if (!found) return res.status(404).json({ error: 'Commande introuvable.' });
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const fresh = await loadOne(found.id);
@@ -323,6 +324,23 @@ async function courierReview(req, body, res) {
     if (o.review) return { status: 409, error: 'Un avis a déjà été donné pour cette commande.' };
     return { next: { ...o, review: { stars, comment, at: new Date().toISOString() } } };
   });
+}
+
+/** Demande pro : le client corrige le numéro WhatsApp auquel l'équipe lui écrit, tant qu'elle est ouverte. */
+async function proContact(req, body, res) {
+  if (await tooMany(req, res, 'contact-pro', 5, 60)) return;
+  const whatsapp = clip(String(body.whatsapp ?? ''), 40);
+  if (!/^[+0-9 ().-]+$/.test(whatsapp) || whatsapp.replace(/\D/g, '').length < 8) return res.status(400).json({ error: 'Ce numéro WhatsApp semble incomplet.' });
+  return clientWrite(
+    body,
+    res,
+    (o) => {
+      if (['livree', 'annulee'].includes(proStageOf(o))) return { status: 409, error: 'Cette demande est terminée.' };
+      if ((o.customer.whatsapp ?? '') === whatsapp) return { next: null };
+      return { next: { ...o, customer: { ...o.customer, whatsapp } } };
+    },
+    true,
+  );
 }
 
 /** Minutes restantes avant l'arrivée estimée (au moins 1), ou 0 si elle n'est pas indiquée ou passée. */
@@ -780,6 +798,7 @@ export default async function handler(req, res) {
       if (body.action === 'position') return await trackPosition(req, body, res);
       if (body.action === 'note-livreur') return await courierNote(req, body, res);
       if (body.action === 'avis-livreur') return await courierReview(req, body, res);
+      if (body.action === 'contact-pro') return await proContact(req, body, res);
       if (body.action === 'examples') {
         const admin = await requireAdmin(req, res, { owner: true });
         if (!admin) return;

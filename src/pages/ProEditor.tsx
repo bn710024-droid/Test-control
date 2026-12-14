@@ -9,16 +9,17 @@ import { CategoryRound, ProductArt, SeasonStrip } from '../components/catalog';
 import { NewCategorySheet } from '../components/NewCategorySheet';
 import { CountryList } from '../components/CountryPrices';
 import { Chip, ConfirmSheet, Dock, Field, GhostButton, Page, PrimaryButton, RoundButton, Segmented, Sheet, Switch, TextArea } from '../components/ui';
+import { CertificatesEditor } from '../components/pro/Certificates';
 import { ProOffersEditor } from '../components/pro/ProOffers';
-import { GapBadge, MediaEditor, ProPreview, TagInput, countdownText } from '../components/pro/ProParts';
+import { GapBadge, MediaEditor, ProPreview, TagInput } from '../components/pro/ProParts';
 import { ApiError, messageOf } from '../lib/api';
 import { plural, seasonText } from '../lib/format';
 import { prepareImage, type Prepared } from '../lib/image';
-import { identityOf, proInputOf, toProForm, type ProForm } from '../lib/proForm';
+import { campaignText, identityOf, proInputOf, toProForm, type ProForm } from '../lib/proForm';
 import { sp } from '../lib/space';
 import { cx, glow } from '../lib/ui';
 import { ALL_MONTHS, DEFAULT_RULES, slugify, validateProduct, type Errors, type ProductInput } from '../../shared/catalog.js';
-import { PRO_LIMITS, PRO_STATUSES, proStatusLabel, validatePro, type ProMode, type ProStatus } from '../../shared/pro.js';
+import { PRO_GROUPS, PRO_LIMITS, PRO_STATUSES, proStatusLabel, validatePro, type ProMode, type ProStatus } from '../../shared/pro.js';
 
 function Block({ id, title, aside, children }: { id: string; title: string; aside?: ReactNode; children: ReactNode }) {
   return (
@@ -44,7 +45,7 @@ function Toggle({ title, detail, checked, onChange }: { title: string; detail: s
   );
 }
 
-/** Fiche produit de l'espace Pros : 12 blocs, dans l'ordre de la spécification (28/11/2026). */
+/** Fiche produit de l'espace Pros : photos, campagne, certificats et prix d'abord, le reste ensuite. */
 export default function ProEditor({ product }: { product: Product | null }) {
   const isNew = !product;
   const { products, categories, settings, artOf, photoOf, createProduct, updateProduct, deleteProduct, uploadImage } = useData();
@@ -196,43 +197,20 @@ export default function ProEditor({ product }: { product: Product | null }) {
 
   const shownSrc = pending ? pending.previewUrl : photoOf(form, 'full');
   const shownRatio = pending ? pending.ratio : form.photo_ratio;
-  const countdown = form.status === 'bientot' ? countdownText(form.start || null) : null;
+  const campaign = campaignText(form.start, form.end);
+  const unpriced = PRO_GROUPS.filter((g) => !proCheck.value.offers.some((o) => o.active && o.groups[g.id].offered && (o.groups[g.id].EXW !== null || o.groups[g.id].FOB !== null))).map((g) => g.label);
   const canSave = dirty || isNew || (!!product && product._seal !== 'ok');
 
-  return (
-    <Page>
-      {/* Modifications non enregistrées : la mise à jour automatique attend (components/Update.tsx). */}
-      <span hidden data-dirty={dirty ? 'true' : undefined} />
-      <div className="relative z-20 flex items-center justify-between gap-3 px-[18px] pb-2" style={{ paddingTop: 'calc(max(env(safe-area-inset-top), 10px) + 6px)' }}>
-        <RoundButton icon={arrowBack} label="Retour" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(sp('/produits')))} />
-        <h1 className="min-w-0 flex-1 truncate text-center font-display text-[18px] font-semibold">{form.name || (isNew ? 'Nouveau produit pro' : product.name)}</h1>
-        {isNew ? <span className="w-[46px]" /> : <RoundButton icon={ellipsisHorizontal} label="Archiver ou supprimer" onClick={() => setMenu(true)} />}
-      </div>
+  // Ce que le client verra, ou non, en un coup d'œil.
+  const ready: [boolean, string, string][] = [
+    [form.media.length > 0, 'Photos et vidéos', 'Pas de photo ni de vidéo'],
+    [!!form.start && !!form.end, 'Campagne réglée', 'Dates de campagne manquantes'],
+    [form.certificates.some((c) => c.shown && !!c.image), 'Certificat ajouté', 'Pas de document de certificat'],
+    [unpriced.length === 0, 'Prix complets', `Sans prix : ${unpriced.join(', ')}`],
+  ];
 
-      <div className="page-in mx-auto max-w-[720px] lg:max-w-[1180px]">
-        <div className="relative mx-auto h-[236px] overflow-hidden">
-          <span className="absolute left-1/2 top-0 h-[250px] w-[120%] max-w-[560px] -translate-x-1/2" style={{ backgroundImage: glow(form.tint || '#7AAA2C', 0.42) }} />
-          <div className="float absolute inset-0 grid place-items-center">
-            <ProductArt product={form} size={206} variant="full" halo={0} src={shownSrc} ratio={shownRatio} eager />
-          </div>
-          <button type="button" onClick={() => fileInput.current?.click()} disabled={photoBusy} className="press absolute bottom-2 left-1/2 flex min-h-11 -translate-x-1/2 items-center gap-2 rounded-full border border-line-strong bg-bar/90 px-4 text-[13.5px] font-bold backdrop-blur">
-            {photoBusy ? <span className="spinner" style={{ width: 15, height: 15 }} /> : <Icon src={cameraOutline} size={17} />}
-            {photoBusy ? 'Préparation…' : shownSrc ? 'Remplacer la photo' : 'Ajouter une photo'}
-          </button>
-          <input ref={fileInput} type="file" accept="image/png,image/webp,image/jpeg" className="sr-only" tabIndex={-1} aria-label="Choisir une photo du produit" onChange={(e) => pickPhoto(e.target.files?.[0])} />
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-2 px-5 pt-3">
-          <Chip tone={form.available ? 'leaf' : 'neutral'}>{form.available ? 'En vente' : 'Pas en vente'}</Chip>
-          <Chip tone="star">{proStatusLabel(form.status)}</Chip>
-          {countdown && <Chip tone="star">{countdown}</Chip>}
-          {form.globalgap && <GapBadge small />}
-          {form.archived && <Chip>Archivé</Chip>}
-          {!isNew && <Chip>{form.id}</Chip>}
-        </div>
-
-        <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-1">
-          <div className="min-w-0">
-            {/* 1. Identité, photo et teinte, « En vente » */}
+  // Nouveau produit : l'identité d'abord ; ensuite, ce que l'on change le plus souvent passe devant.
+  const identityBlock = (
             <Block id="identite" title="Identité" aside={<Chip tone={form.available ? 'leaf' : 'neutral'}>{form.available ? 'En vente' : 'Pas en vente'}</Chip>}>
               <Toggle title="En vente" detail={form.available ? 'Les acheteurs des pays de vente voient ce produit.' : 'Éteint : aucun acheteur ne voit ce produit.'} checked={form.available} onChange={(v) => set('available', v)} />
               <Field label="Nom" value={form.name} maxLength={80} placeholder="Mangue" onValue={(v) => setForm((f) => ({ ...f, name: v, id: isNew && !f.idTouched ? slugify(v) : f.id }))} error={err('name')} />
@@ -262,27 +240,59 @@ export default function ProEditor({ product }: { product: Product | null }) {
               {err('category') && <p className="mt-2 px-1 text-[13.5px] font-semibold text-danger" data-invalid="true">{err('category')}</p>}
               <NewCategorySheet open={newCategory} onClose={() => setNewCategory(false)} onCreated={(id) => set('category', id)} />
             </Block>
+  );
 
-            {/* 2. Statut, campagne, volume */}
-            <Block id="statut" title="Statut" aside={<Chip tone="star">{proStatusLabel(form.status)}</Chip>}>
-              <div className="mt-3">
-                <Segmented label="Statut du produit" full value={form.status} onChange={(v: ProStatus) => set('status', v)} options={PRO_STATUSES.map((s) => ({ value: s.id, label: s.label }))} />
-              </div>
-              <div className="mt-1 grid grid-cols-2 gap-2.5">
-                <Field label="Début de campagne" optional type="date" compact value={form.start} onValue={(v) => set('start', v)} />
-                <Field label="Fin de campagne" optional type="date" compact value={form.end} onValue={(v) => set('end', v)} error={err('pro.campaign.end')} />
-              </div>
-              <p className="mt-1 px-1 text-[12.5px] leading-[18px] text-fg-faint">
-                {form.status === 'bientot' ? (form.start ? `Compte à rebours dans l’application : ${countdown ?? 'la date est passée'}.` : 'Statut « Bientôt » : indiquez la date de début pour afficher un compte à rebours.') : 'Avec « Bientôt » et une date de début, l’application affiche un compte à rebours.'}
-              </p>
-              <div className="mt-1 grid grid-cols-[1fr_auto] items-end gap-2.5">
-                <Field label="Volume annoncé" optional compact inputMode="decimal" value={form.volumeAmount} onValue={(v) => set('volumeAmount', v)} error={err('pro.volume')} />
-                <div className="pb-[18px]">
-                  <Segmented label="Unité du volume" value={form.volumeUnit} onChange={(v: 'tonnes' | 'conteneurs') => set('volumeUnit', v)} options={[{ value: 'tonnes', label: 'Tonnes' }, { value: 'conteneurs', label: 'Conteneurs' }]} />
-                </div>
-              </div>
+  return (
+    <Page>
+      {/* Modifications non enregistrées : la mise à jour automatique attend (components/Update.tsx). */}
+      <span hidden data-dirty={dirty ? 'true' : undefined} />
+      <div className="relative z-20 flex items-center justify-between gap-3 px-[18px] pb-2" style={{ paddingTop: 'calc(max(env(safe-area-inset-top), 10px) + 6px)' }}>
+        <RoundButton icon={arrowBack} label="Retour" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(sp('/produits')))} />
+        <h1 className="min-w-0 flex-1 truncate text-center font-display text-[18px] font-semibold">{form.name || (isNew ? 'Nouveau produit pro' : product.name)}</h1>
+        {isNew ? <span className="w-[46px]" /> : <RoundButton icon={ellipsisHorizontal} label="Archiver ou supprimer" onClick={() => setMenu(true)} />}
+      </div>
+
+      <div className="page-in mx-auto max-w-[720px] lg:max-w-[1180px]">
+        <div className="relative mx-auto h-[236px] overflow-hidden">
+          <span className="absolute left-1/2 top-0 h-[250px] w-[120%] max-w-[560px] -translate-x-1/2" style={{ backgroundImage: glow(form.tint || '#7AAA2C', 0.42) }} />
+          <div className="float absolute inset-0 grid place-items-center">
+            <ProductArt product={form} size={206} variant="full" halo={0} src={shownSrc} ratio={shownRatio} eager />
+          </div>
+          <button type="button" onClick={() => fileInput.current?.click()} disabled={photoBusy} className="press absolute bottom-2 left-1/2 flex min-h-11 -translate-x-1/2 items-center gap-2 rounded-full border border-line-strong bg-bar/90 px-4 text-[13.5px] font-bold backdrop-blur">
+            {photoBusy ? <span className="spinner" style={{ width: 15, height: 15 }} /> : <Icon src={cameraOutline} size={17} />}
+            {photoBusy ? 'Préparation…' : shownSrc ? 'Remplacer la photo' : 'Ajouter une photo'}
+          </button>
+          <input ref={fileInput} type="file" accept="image/png,image/webp,image/jpeg" className="sr-only" tabIndex={-1} aria-label="Choisir une photo du produit" onChange={(e) => pickPhoto(e.target.files?.[0])} />
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-2 px-5 pt-3">
+          <Chip tone={form.available ? 'leaf' : 'neutral'}>{form.available ? 'En vente' : 'Pas en vente'}</Chip>
+          <Chip tone="star">{proStatusLabel(form.status)}</Chip>
+          {proCheck.value.globalgap && <GapBadge small />}
+          {form.archived && <Chip>Archivé</Chip>}
+          {!isNew && <Chip>{form.id}</Chip>}
+        </div>
+        {!isNew && (
+          <div className="flex flex-wrap items-center justify-center gap-2 px-5 pt-3" aria-label="Ce qui est prêt et ce qui manque">
+            {ready.map(([done, yes, no]) => (
+              <span key={yes} className={cx('rounded-full px-3 py-1.5 text-[12.5px] font-extrabold', done ? 'bg-[#5fb04a]/15 text-[#9fdc84]' : 'bg-[#ffa63d]/15 text-[#ffbf75]')}>{done ? yes : no}</span>
+            ))}
+          </div>
+        )}
+
+        <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-1">
+          <div className="min-w-0">
+            {isNew && identityBlock}
+            {/* Photos et vidéos : la première est la grande image de la fiche */}
+            <Block id="medias" title="Photos et vidéos" aside={<Chip>{plural(form.media.length, 'média', 'médias')}</Chip>}>
+              <MediaEditor media={form.media} onChange={(m) => set('media', m)} />
             </Block>
 
+            {/* Certificats */}
+            <Block id="certificats" title="Certificats" aside={<Chip>{plural(form.certificates.length, 'certificat', 'certificats')}</Chip>}>
+              <CertificatesEditor list={form.certificates} onChange={(v) => set('certificates', v)} err={err} />
+            </Block>
+
+            {!isNew && identityBlock}
             {/* 3. Le produit */}
             <Block id="produit" title="Le produit">
               <TagInput label="Variétés" values={form.varieties} onChange={(v) => set('varieties', v)} placeholder="Kent, Keitt… puis Entrée" />
@@ -318,21 +328,32 @@ export default function ProEditor({ product }: { product: Product | null }) {
           </div>
 
           <div className="min-w-0">
+            {/* Campagne agricole : dates et compte à rebours */}
+            <Block id="campagne" title="Campagne agricole">
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field label="Début" optional type="date" compact value={form.start} onValue={(v) => set('start', v)} />
+                <Field label="Fin" optional type="date" compact value={form.end} onValue={(v) => set('end', v)} error={err('pro.campaign.end')} />
+              </div>
+              <Toggle title="Afficher le compte à rebours" detail={!form.countdown ? 'Éteint : le client voit seulement les dates.' : campaign ? `Le client lit : « ${campaign} ».` : form.start || form.end ? 'La campagne est passée : rien ne s’affiche.' : 'Indiquez les dates pour que le client le voie.'} checked={form.countdown} onChange={(v) => set('countdown', v)} />
+            </Block>
+
             {/* 4. Prix EXW / FOB */}
             <Block id="prix" title="Prix EXW / FOB" aside={<Chip>{plural(form.offers.length, 'mode', 'modes')}</Chip>}>
               <p className="mt-2 text-[13.5px] leading-5 text-fg-dim">Une ligne par mode. Dans chaque mode, un prix au kilo par groupe de pays, dans la devise de l’acheteur. Avion et bateau ont toujours leurs propres prix.</p>
               <ProOffersEditor offers={form.offers} onChange={(o) => set('offers', o)} err={err} rulesOf={rulesOf} />
             </Block>
 
-            {/* 8. Certification */}
-            <Block id="certification" title="Certification">
-              <Toggle title="Certifié GlobalG.A.P" detail="Affiche le badge sur la fiche. À n’allumer que pour un produit réellement certifié." checked={form.globalgap} onChange={(v) => set('globalgap', v)} />
-              {form.globalgap && <div className="mt-3"><GapBadge /></div>}
-            </Block>
-
-            {/* 9. Médias */}
-            <Block id="medias" title="Médias" aside={<Chip>{plural(form.media.length, 'média', 'médias')}</Chip>}>
-              <MediaEditor media={form.media} onChange={(m) => set('media', m)} />
+            {/* Statut et volume */}
+            <Block id="statut" title="Statut et volume" aside={<Chip tone="star">{proStatusLabel(form.status)}</Chip>}>
+              <div className="mt-3">
+                <Segmented label="Statut du produit" full value={form.status} onChange={(v: ProStatus) => set('status', v)} options={PRO_STATUSES.map((s) => ({ value: s.id, label: s.label }))} />
+              </div>
+              <div className="mt-1 grid grid-cols-[1fr_auto] items-end gap-2.5">
+                <Field label="Volume annoncé" optional compact inputMode="decimal" value={form.volumeAmount} onValue={(v) => set('volumeAmount', v)} error={err('pro.volume')} />
+                <div className="pb-[18px]">
+                  <Segmented label="Unité du volume" value={form.volumeUnit} onChange={(v: 'tonnes' | 'conteneurs') => set('volumeUnit', v)} options={[{ value: 'tonnes', label: 'Tonnes' }, { value: 'conteneurs', label: 'Conteneurs' }]} />
+                </div>
+              </div>
             </Block>
 
             {/* 10. Programme */}

@@ -54,7 +54,7 @@ export const PRO_STATUSES = [
 export const proStatusLabel = (id) => PRO_STATUSES.find((s) => s.id === id)?.label ?? 'Disponible';
 export const PRO_VOLUME_UNITS = ['tonnes', 'conteneurs'];
 export const PRO_COUNTRY_MODES = ['all', 'pays', 'sauf'];
-export const PRO_LIMITS = { tags: 20, tag: 40, packaging: 120, quality: 120, place: 80, terms: 600, media: 24, caption: 80, exceptions: 10 };
+export const PRO_LIMITS = { tags: 20, tag: 40, packaging: 120, quality: 120, place: 80, terms: 600, media: 24, caption: 80, exceptions: 10, certificates: 10, certName: 60, certNumber: 60, certHolder: 80 };
 export const PRO_PRICE_MAX = { EUR: 10000, USD: 10000, XOF: 10000000 };
 
 const str = (v) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
@@ -71,7 +71,7 @@ export function emptyGroups() {
 export function emptyPro(defaults = {}) {
   return {
     status: 'disponible',
-    campaign: { start: null, end: null },
+    campaign: { start: null, end: null, countdown: true },
     volume: null,
     varieties: [],
     calibres: [],
@@ -82,6 +82,7 @@ export function emptyPro(defaults = {}) {
     logistics: { port: str(defaults.port), airport: str(defaults.airport), station: str(defaults.station) },
     terms: str(defaults.terms),
     globalgap: false,
+    certificates: [],
     media: [],
     programmes: true,
   };
@@ -174,6 +175,31 @@ function validateOffer(raw, i, errors) {
   return { mode, active: src.active !== false, min, step, max, groups, exceptions };
 }
 
+const GAP = /global\s*-?g\.?\s*a\.?\s*p/i;
+
+/** Certificat montré au client : affichage allumé, et date de fin pas encore passée. */
+export const certificateLive = (c, today = new Date().toISOString().slice(0, 10)) => c.shown !== false && !!c.name && (!c.until || c.until >= today);
+
+function validateCertificate(raw, i, errors, warnings) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const at = `certificates.${i}`;
+  const name = text(src.name, PRO_LIMITS.certName, `${at}.name`, errors, 'Nom du certificat');
+  if (!name) errors[`${at}.name`] = 'Donnez le nom du certificat (GlobalG.A.P, Bio…).';
+  const image = str(src.image).trim();
+  if (image && !HTTPS.test(image)) errors[`${at}.image`] = 'Image du certificat : adresse https attendue.';
+  const until = DATE.test(str(src.until)) ? src.until : null;
+  const value = {
+    name,
+    number: text(src.number, PRO_LIMITS.certNumber, `${at}.number`, errors, 'Numéro'),
+    holder: text(src.holder, PRO_LIMITS.certHolder, `${at}.holder`, errors, 'Titulaire'),
+    until,
+    image,
+    shown: src.shown !== false,
+  };
+  if (value.shown && until && !certificateLive(value)) warnings.push(`Le certificat « ${name} » est expiré : le client ne le voit plus.`);
+  return value;
+}
+
 /** Contrôle d'une fiche pro. Renvoie `{ errors, warnings, value }` (clés d'erreur `pro.<chemin>`). */
 export function validatePro(input) {
   const src = input && typeof input === 'object' ? input : {};
@@ -184,6 +210,7 @@ export function validatePro(input) {
   const end = DATE.test(str(src.campaign?.end)) ? src.campaign.end : null;
   if (start && end && end < start) errors['campaign.end'] = 'La fin de campagne doit suivre son début.';
   if (status === 'bientot' && !start) warnings.push('Statut « Bientôt » sans date de début : l’application n’affichera pas de compte à rebours.');
+  const certificates = (Array.isArray(src.certificates) ? src.certificates : []).slice(0, PRO_LIMITS.certificates).map((c, i) => validateCertificate(c, i, errors, warnings));
   let volume = null;
   if (src.volume && src.volume.amount !== null && src.volume.amount !== undefined && src.volume.amount !== '') {
     const amount = num(src.volume.amount);
@@ -216,7 +243,7 @@ export function validatePro(input) {
   });
   const value = {
     status,
-    campaign: { start, end },
+    campaign: { start, end, countdown: src.campaign?.countdown !== false },
     volume,
     varieties: tags(src.varieties, 'varieties', errors, 'Variétés'),
     calibres: tags(src.calibres, 'calibres', errors, 'Calibres'),
@@ -230,7 +257,9 @@ export function validatePro(input) {
       station: text(src.logistics?.station, PRO_LIMITS.place, 'logistics.station', errors, 'Station de conditionnement'),
     },
     terms: text(src.terms, PRO_LIMITS.terms, 'terms', errors, 'Conditions de paiement'),
-    globalgap: src.globalgap === true,
+    // Le badge suit le certificat dès qu'un certificat est saisi ; avant, l'ancien réglage vaut encore.
+    globalgap: certificates.length > 0 ? certificates.some((c) => GAP.test(c.name) && certificateLive(c)) : src.globalgap === true,
+    certificates,
     media,
     programmes: src.programmes !== false,
   };
@@ -292,7 +321,8 @@ export function proToDoc(pro) {
     countries: p.countries,
     logistics: p.logistics,
     terms: p.terms,
-    globalgap: p.globalgap === true,
+    globalgap: (p.certificates ?? []).length > 0 ? p.certificates.some((c) => GAP.test(c.name) && certificateLive(c)) : p.globalgap === true,
+    certificates: (p.certificates ?? []).filter((c) => certificateLive(c)).map(({ shown: _shown, ...c }) => c),
     media: p.media,
     programmes: p.programmes !== false,
   };

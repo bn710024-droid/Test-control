@@ -14,9 +14,10 @@ export type ProOffer = {
   exceptions: ProException[];
 };
 export type ProMedia = { kind: 'photo' | 'video'; url: string; poster?: string; caption: string; ratio?: number };
+export type ProCertificate = { name: string; number: string; holder: string; until: string | null; image: string; shown: boolean };
 export type ProSheet = {
   status: ProStatus;
-  campaign: { start: string | null; end: string | null };
+  campaign: { start: string | null; end: string | null; countdown?: boolean };
   volume: { amount: number; unit: 'tonnes' | 'conteneurs' } | null;
   varieties: string[];
   calibres: string[];
@@ -27,6 +28,7 @@ export type ProSheet = {
   logistics: { port: string; airport: string; station: string };
   terms: string;
   globalgap: boolean;
+  certificates?: ProCertificate[];
   media: ProMedia[];
   programmes: boolean;
 };
@@ -47,10 +49,11 @@ export const PRO_STATUSES: { id: ProStatus; label: string }[];
 export function proStatusLabel(id: string): string;
 export const PRO_VOLUME_UNITS: ('tonnes' | 'conteneurs')[];
 export const PRO_COUNTRY_MODES: ('all' | 'pays' | 'sauf')[];
-export const PRO_LIMITS: { tags: number; tag: number; packaging: number; quality: number; place: number; terms: number; media: number; caption: number; exceptions: number };
+export const PRO_LIMITS: { tags: number; tag: number; packaging: number; quality: number; place: number; terms: number; media: number; caption: number; exceptions: number; certificates: number; certName: number; certNumber: number; certHolder: number };
 export const PRO_PRICE_MAX: Record<ProCurrency, number>;
 export function emptyGroups(): Record<ProGroupId, ProGroupPrice>;
 export function emptyPro(defaults?: { terms?: string; port?: string; airport?: string; station?: string }): ProSheet;
+export function certificateLive(c: ProCertificate, today?: string): boolean;
 export function validatePro(input: unknown): { errors: Record<string, string>; warnings: string[]; value: ProSheet };
 export function proSoldIn(pro: ProSheet | null | undefined, country: string): boolean;
 export function proOfferFor(offer: ProOffer, country: string): ProOfferView | null;

@@ -1,5 +1,5 @@
 import type { Product, ProTerms } from '../contexts/DataContext';
-import { emptyPro, PRO_GROUP_IDS, type ProMedia, type ProMode, type ProSheet, type ProStatus } from '../../shared/pro.js';
+import { emptyPro, PRO_GROUP_IDS, type ProCertificate, type ProMedia, type ProMode, type ProSheet, type ProStatus } from '../../shared/pro.js';
 import type { ExceptionForm, OfferForm } from '../components/pro/ProOffers';
 
 /** Saisie d'une fiche pro : identité du produit + fiche pro, les nombres en texte tant qu'on tape. */
@@ -22,6 +22,7 @@ export type ProForm = {
   status: ProStatus;
   start: string;
   end: string;
+  countdown: boolean;
   volumeAmount: string;
   volumeUnit: 'tonnes' | 'conteneurs';
   varieties: string[];
@@ -35,10 +36,12 @@ export type ProForm = {
   airport: string;
   station: string;
   terms: string;
-  globalgap: boolean;
+  certificates: ProCertificate[];
   media: ProMedia[];
   programmes: boolean;
 };
+
+export const EMPTY_CERTIFICATE: ProCertificate = { name: '', number: '', holder: '', until: null, image: '', shown: true };
 
 const t = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n).replace('.', ','));
 const key = () => Math.random().toString(36).slice(2, 10);
@@ -64,6 +67,7 @@ export function toProForm(p: Product | null, defaults: ProTerms | null): ProForm
     status: pro.status,
     start: pro.campaign.start ?? '',
     end: pro.campaign.end ?? '',
+    countdown: pro.campaign.countdown !== false,
     volumeAmount: pro.volume ? t(pro.volume.amount) : '',
     volumeUnit: pro.volume?.unit ?? 'tonnes',
     varieties: pro.varieties,
@@ -86,7 +90,8 @@ export function toProForm(p: Product | null, defaults: ProTerms | null): ProForm
     airport: pro.logistics.airport,
     station: pro.logistics.station,
     terms: pro.terms,
-    globalgap: pro.globalgap,
+    // Ancienne fiche : « Certifié GlobalG.A.P » allumé sans document devient un certificat à compléter.
+    certificates: pro.certificates?.length ? pro.certificates : pro.globalgap ? [{ ...EMPTY_CERTIFICATE, name: 'GlobalG.A.P' }] : [],
     media: pro.media,
     programmes: pro.programmes,
   };
@@ -96,7 +101,7 @@ export function toProForm(p: Product | null, defaults: ProTerms | null): ProForm
 export function proInputOf(f: ProForm) {
   return {
     status: f.status,
-    campaign: { start: f.start || null, end: f.end || null },
+    campaign: { start: f.start || null, end: f.end || null, countdown: f.countdown },
     volume: f.volumeAmount.trim() ? { amount: f.volumeAmount.trim(), unit: f.volumeUnit } : null,
     varieties: f.varieties,
     calibres: f.calibres,
@@ -114,7 +119,7 @@ export function proInputOf(f: ProForm) {
     countries: { mode: f.countriesMode, list: f.countriesList },
     logistics: { port: f.port, airport: f.airport, station: f.station },
     terms: f.terms,
-    globalgap: f.globalgap,
+    certificates: f.certificates,
     media: f.media,
     programmes: f.programmes,
   };
@@ -143,4 +148,18 @@ export function identityOf(f: ProForm) {
     retail: null,
     wholesale: [],
   };
+}
+
+const DAY_MS = 86_400_000;
+const longDay = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+
+/** Ce que le client lit de la campagne agricole ; `null` : rien (dates vides ou campagne passée). */
+export function campaignText(start: string, end: string, now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const days = (iso: string) => Math.round((new Date(`${iso}T00:00:00`).getTime() - today) / DAY_MS);
+  const jours = (n: number) => `${n} jour${n > 1 ? 's' : ''}`;
+  if (start && days(start) > 0) return `${jours(days(start))} avant le début de la campagne`;
+  if (end && days(end) < 0) return null;
+  if (end) return days(end) === 0 ? 'Dernier jour de la campagne' : `Campagne en cours, encore ${jours(days(end))}`;
+  return start ? `Campagne en cours depuis le ${longDay(start)}` : null;
 }
