@@ -5,8 +5,8 @@
  * (dépôt Test-app-tropicaura) : `formats` au lieu de `packagings`, `visibility` au lieu de
  * `countries`, `campaigns` au format de l'application, `delivery.gp`. Les écrans de l'application
  * n'ont donc rien à traduire. Clés en plus, qu'une application plus ancienne ignore :
- * `categories`, `filters`, `payments`, `productRequest`, et `countryPrices` (dans `retail` et dans
- * chaque offre `wholesale`).
+ * `categories`, `filters`, `payments`, `productRequest`, et `countryPrices` (dans `retail`, dans
+ * chaque offre `wholesale` et dans chaque format).
  *
  * `schema: 2` distingue ce document du document historique (`schema: 1`, clés de la tour), que
  * l'application ne sait pas lire correctement : l'application accepte 1 (catalogue embarqué) et 2.
@@ -117,6 +117,8 @@ export function formatOf(pack, productId) {
     available: pack.available !== false,
     // Prix de l'emballage entier par devise (F CFA, €, $) : `null` = non vendu dans cette zone.
     prices: pack.prices ?? { XOF: null, EUR: typeof pack.price === 'number' && pack.price > 0 ? pack.price : null, USD: null },
+    // Pays qui ont leur propre prix pour cet emballage, dans leur devise.
+    ...(pack.countryPrices?.length > 0 ? { countryPrices: pack.countryPrices } : null),
     // Pays : 'zone' (toutes les zones avec un prix), 'pays' (seulement ces pays), 'sauf' (sauf ces pays).
     countries: pack.countries ?? { mode: 'zone', list: [] },
     isDefault: pack.is_default === true,

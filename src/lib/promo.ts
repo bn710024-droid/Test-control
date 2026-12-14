@@ -1,4 +1,6 @@
 import { promoPrice, type Promo, type PromoKind, type PromoThemeId } from '../../shared/promotions.js';
+import { countryName } from '../../shared/catalog.js';
+import { currencyOf } from '../../shared/zones.js';
 import type { Product } from '../contexts/DataContext';
 import { numStr, parseNum } from './format';
 
@@ -67,12 +69,13 @@ export function toPromo(r: PromoData & { id?: string }, products: Product[]): Pr
 /** Prix d'un produit dans chaque devise où il en a un. */
 export function pricesOf(p: Product): { label: string; currency: CurrencyCode; price: number }[] {
   if (p.retail?.kind === 'emballe') {
-    return packsOf(p).flatMap((k) =>
-      CURRENCIES.flatMap((currency) => {
+    return packsOf(p).flatMap((k) => [
+      ...CURRENCIES.flatMap((currency) => {
         const price = k.prices?.[currency];
         return typeof price === 'number' && price > 0 ? [{ label: k.label, currency, price }] : [];
       }),
-    );
+      ...(k.countryPrices ?? []).flatMap((g) => (g.price ? [{ label: `${k.label} (${g.countries.map(countryName).join(', ')})`, currency: currencyOf(g.countries[0]), price: g.price }] : [])),
+    ]);
   }
   return p.retail?.price ? [{ label: p.retail.unitLabel, currency: 'EUR', price: p.retail.price }] : [];
 }

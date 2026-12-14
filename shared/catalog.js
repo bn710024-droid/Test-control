@@ -1,4 +1,4 @@
-import { CURRENCIES, CURRENCY_SIGN } from './zones.js';
+import { CURRENCIES, CURRENCY_SIGN, currencyOf } from './zones.js';
 /**
  * Règles communes à l'administration (navigateur) et à ses routes serveur.
  *
@@ -476,6 +476,29 @@ function validateRetailCountryPrices(input, errors) {
   });
 }
 
+/**
+ * Prix propres à certains pays pour UN emballage. Le montant est dans la devise de ces pays : un
+ * groupe ne mélange donc jamais deux devises. `sold` : réglage de pays de l'emballage.
+ */
+function validatePackCountryPrices(input, base, errors, sold) {
+  const list = Array.isArray(input) ? input : [];
+  if (list.length > COUNTRY_PRICE_LIMIT) errors[`${base}.countryPrices`] = `${COUNTRY_PRICE_LIMIT} prix par pays au plus.`;
+  const taken = new Set();
+  return list.slice(0, COUNTRY_PRICE_LIMIT).map((g, j) => {
+    const at = `${base}.countryPrices.${j}`;
+    const countries = groupCountries(g?.countries, at, errors, taken);
+    const cur = currencyOf(countries[0]);
+    const mixed = countries.some((c) => currencyOf(c) !== cur);
+    const closed = countries.find((c) => (sold.mode === 'pays' && !sold.list.includes(c)) || (sold.mode === 'sauf' && sold.list.includes(c)));
+    if (!errors[`${at}.countries`] && mixed) errors[`${at}.countries`] = 'Ces pays n’ont pas la même monnaie : faites un prix par monnaie.';
+    else if (!errors[`${at}.countries`] && closed) errors[`${at}.countries`] = `${countryName(closed)} : cet emballage n’y est pas vendu. Ajoutez ce pays plus bas, dans « Pays », ou retirez-le d’ici.`;
+    const price = money(g?.price, `${at}.price`, errors, 'Prix pour ces pays', mixed ? undefined : PACK_PRICE_MAX[cur]);
+    if (price === null && !errors[`${at}.price`]) errors[`${at}.price`] = 'Indiquez le prix pour ces pays, ou retirez-les : ils garderont alors le prix de leur zone.';
+    else if (price !== null && cur === 'XOF' && !mixed && !Number.isInteger(price)) errors[`${at}.price`] = 'Prix en F CFA : un nombre entier, sans centimes.';
+    return { countries, price };
+  });
+}
+
 function validateOfferCountryPrices(input, base, errors, general, priceMax, name) {
   const list = Array.isArray(input) ? input : [];
   if (list.length > COUNTRY_PRICE_LIMIT) errors[`${base}.countryPrices`] = `${COUNTRY_PRICE_LIMIT} prix par pays au plus.`;
@@ -732,7 +755,12 @@ export function validatePackagings(input) {
       if (v !== null && cur === 'XOF' && !Number.isInteger(v)) errors[`${at}.prices.${cur}`] = 'Prix en F CFA : un nombre entier, sans centimes.';
       prices[cur] = v;
     }
-    if (p.available !== false && CURRENCIES.every((c) => prices[c] === null) && !CURRENCIES.some((c) => errors[`${at}.prices.${c}`])) {
+    // Pays : toutes les zones où il a un prix, seulement ces pays, ou sauf ces pays.
+    const mode = ['zone', 'pays', 'sauf'].includes(p.countries?.mode) ? p.countries.mode : 'zone';
+    const list = mode === 'zone' ? [] : codesOf(p.countries?.list).slice(0, 80);
+    if (mode !== 'zone' && list.length === 0) errors[`${at}.countries`] = 'Choisissez au moins un pays, ou « Toutes les zones avec un prix ».';
+    const countryPrices = validatePackCountryPrices(p.countryPrices, at, errors, { mode, list });
+    if (p.available !== false && countryPrices.length === 0 && CURRENCIES.every((c) => prices[c] === null) && !CURRENCIES.some((c) => errors[`${at}.prices.${c}`])) {
       errors[`${at}.prices`] = 'Indiquez au moins un prix (F CFA, € ou $) : sans prix, l’emballage n’est vendu nulle part.';
     }
     // Photo de l'emballage : celle de tous les pays, sauf ceux qui ont la leur.
@@ -752,10 +780,6 @@ export function validatePackagings(input) {
 
     // Photo « produit dans l'emballage » : le grand aperçu de la fiche quand le client le choisit.
     const preview_url = photoOf(p.preview_url, `${at}.preview_url`);
-    // Pays : toutes les zones où il a un prix, seulement ces pays, ou sauf ces pays.
-    const mode = ['zone', 'pays', 'sauf'].includes(p.countries?.mode) ? p.countries.mode : 'zone';
-    const list = mode === 'zone' ? [] : codesOf(p.countries?.list).slice(0, 80);
-    if (mode !== 'zone' && list.length === 0) errors[`${at}.countries`] = 'Choisissez au moins un pays, ou « Toutes les zones avec un prix ».';
 
     // Nombre d'emballages commandés : des emballages entiers.
     const count = (v, key, name) => {
@@ -803,6 +827,7 @@ export function validatePackagings(input) {
       preview_url,
       description,
       prices,
+      ...(countryPrices.length > 0 ? { countryPrices } : null),
       countries: { mode, list },
       is_default: p.is_default === true,
     };

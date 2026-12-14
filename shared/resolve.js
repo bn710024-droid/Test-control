@@ -13,7 +13,7 @@
  *
  * Fonction pure : elle part du document v2 (catalog-v2.js), sans relire la base.
  */
-import { currencyOf, packsFor } from './zones.js';
+import { currencyOf, packPriceIn, packsFor } from './zones.js';
 import { PRO_GROUPS, proGroupOf } from './pro.js';
 import { transportZoneIdOf } from './transport.js';
 import { SHOW_ALL_PRODUCTS } from './flags.js';
@@ -57,7 +57,7 @@ export function proOffersIn(pro, country, all = false) {
 function resolveRetail(p, country, currency, all) {
   if (!visibleIn(p.visibility, country, all)) return null;
   if (p.b2c === 'emballe') {
-    const formats = packsFor(p.formats, country).map((f) => ({ ...f, price: f.prices[currency], currency, prices: undefined, countries: undefined, settings: undefined }));
+    const formats = packsFor(p.formats, country).map((f) => ({ ...f, price: packPriceIn(f, country), currency, prices: undefined, countryPrices: undefined, countries: undefined, settings: undefined }));
     // Aucun emballage chiffré dans ce pays : en phase de test, le produit reste visible, sans prix.
     if (formats.length === 0) return all ? { ...p, formats: [], price: null, currency, packed: false } : null;
     // Carte du produit : prix de l'emballage par défaut, dans la devise du visiteur.

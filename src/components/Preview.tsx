@@ -8,7 +8,7 @@ import { HeroPoster, type Poster } from './HeroPoster';
 import { Segmented } from './ui';
 import { MONTHS, amount, currentMonth, euro, isAllYear, isInSeason, nextSeasonStart } from '../lib/format';
 import { cx, glow } from '../lib/ui';
-import { currencyOf, packPrice, packsFor } from '../../shared/zones.js';
+import { currencyOf, packPriceIn, packsFor } from '../../shared/zones.js';
 import { countryName, packContent, packCountryRules, packFor, packRange, packRuleText, packTotal, zoneAllows, zoneLabel, type PackAudience, type Packaging, type Zone } from '../../shared/catalog.js';
 
 // ───────────── Atelier : une configuration prend tout l'écran, l'aperçu client à côté
@@ -340,12 +340,12 @@ export function ProductPreview({ product: raw, focusPack }: { product: PreviewPr
   ];
   // Produit emballé : vu depuis l'un de ces pays, dans sa devise, sur l'emballage par défaut de ce pays.
   const packed = raw.kind === 'emballe' && audience === 'particuliers';
-  const views = ['SN', 'CI', 'FR', 'US', 'MA'];
+  const views = [...new Set(['SN', 'CI', 'FR', 'US', 'MA', ...raw.packs.flatMap((k) => (k.countryPrices ?? []).flatMap((g) => g.countries))])];
   const here = packed ? (views.includes(from) ? from : 'SN') : priced.includes(from) ? from : '';
   const own = here && !packed && audience === 'particuliers' ? (raw.countryPrices ?? []).find((g) => g.countries.includes(here)) : undefined;
   // Vu de ce pays : son prix, et seuls les emballages qui y sont proposés, chacun à son prix dans ce pays.
   const p = packed
-    ? { ...raw, price: null, retail: null, packs: packsFor(raw.packs, here).map((k) => ({ ...k, price: packPrice(k, currencyOf(here)), currency: currencyOf(here) as Packaging['currency'] })) }
+    ? { ...raw, price: null, retail: null, packs: packsFor(raw.packs, here).map((k) => ({ ...k, price: packPriceIn(k, here), currency: currencyOf(here) as Packaging['currency'] })) }
     : { ...raw, price: own ? own.price : raw.price, packs: raw.packs.flatMap((k) => packFor(k, here) ?? []) };
   // Afficher le produit dans un pays est un autre réglage : s'il ne l'est pas, ce client ne voit pas la fiche.
   const notShownHere = !!here && !!raw.zone && !zoneAllows(raw.zone, here);

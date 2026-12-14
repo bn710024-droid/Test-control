@@ -31,6 +31,12 @@ t('France : €, baobab et ananas séché ; produit frais éteint et produit mas
   assert.equal(r.resolved.lang, 'fr');
   assert.deepEqual(r.products.map((p) => [p.id, p.price]), [['baobab', 3.9], ['ananas-seche', 2.9]]);
 });
+t('Emballage : prix propre à la Côte d’Ivoire, la liste des prix des autres pays n’est pas envoyée', () => {
+  const one = { ...doc, products: [{ ...doc.products[0], formats: [fmt('pot', { XOF: 4000, EUR: 7, USD: null }, { countryPrices: [{ countries: ['CI'], price: 4500 }] })] }] };
+  const at = (country) => resolveDocument(one, { space: 'b2c', country, all: false }).products[0];
+  assert.deepEqual(['SN', 'CI', 'FR'].map((c) => [at(c).price, at(c).formats[0].price, at(c).currency]), [[4000, 4000, 'XOF'], [4500, 4500, 'XOF'], [7, 7, 'EUR']]);
+  assert.equal(at('CI').formats[0].countryPrices, undefined);
+});
 t('États-Unis : aucun prix en $, rien', () => {
   assert.equal(resolveDocument(doc, { space: 'b2c', country: 'US', all: false }).products.length, 0);
 });

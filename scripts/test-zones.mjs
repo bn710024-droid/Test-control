@@ -1,6 +1,6 @@
 // Zones et devises des particuliers ; emballages visibles par pays ; emballage par défaut.
 import assert from 'node:assert/strict';
-import { currencyOf, packVisibleIn, packsFor, priceAlerts } from '../shared/zones.js';
+import { currencyOf, packPriceIn, packVisibleIn, packsFor, priceAlerts } from '../shared/zones.js';
 import { validatePackagings } from '../shared/catalog.js';
 
 let passed = 0;
@@ -46,6 +46,26 @@ test('validation : contenu et au moins un prix ; un seul « par défaut »', () 
   assert.ok(r.errors['packagings.0.prices']);
   assert.ok(r.errors['packagings.1.qty']);
   assert.deepEqual(r.value.map((k) => k.is_default), [false, true, false]);
+});
+
+test('prix propre à un pays : Côte d’Ivoire et Belgique, les autres gardent leur zone ; jamais converti', () => {
+  const pot = { ...sachet, countryPrices: [{ countries: ['CI'], price: 3000 }, { countries: ['BE'], price: 4.2 }] };
+  assert.deepEqual(['SN', 'CI', 'FR', 'BE', 'US'].map((c) => packPriceIn(pot, c)), [2500, 3000, 3.9, 4.2, 4.5]);
+  const seulCI = { ...pot, prices: { XOF: null, EUR: null, USD: null }, countryPrices: [{ countries: ['CI'], price: 3000 }] };
+  assert.deepEqual(['CI', 'SN', 'FR'].map((c) => packVisibleIn(seulCI, c)), [true, false, false]);
+});
+test('validation du prix par pays : une seule monnaie, pas de doublon, pays où l’emballage est vendu', () => {
+  const check = (countryPrices, extra = {}) => validatePackagings([{ label: 'Pot', qty: 200, unit: 'g', prices: { XOF: 4000 }, countryPrices, ...extra }]);
+  const good = check([{ countries: ['CI', 'ML'], price: 4500 }, { countries: ['FR'], price: 7.5 }]);
+  assert.deepEqual(good.errors, {});
+  assert.deepEqual(good.value[0].countryPrices, [{ countries: ['CI', 'ML'], price: 4500 }, { countries: ['FR'], price: 7.5 }]);
+  assert.ok(check([{ countries: ['CI', 'FR'], price: 5 }]).errors['packagings.0.countryPrices.0.countries']);
+  assert.ok(check([{ countries: ['CI'], price: 5 }, { countries: ['CI'], price: 6 }]).errors['packagings.0.countryPrices.1.countries']);
+  assert.ok(check([{ countries: ['CI'], price: 4500.5 }]).errors['packagings.0.countryPrices.0.price']);
+  assert.ok(check([{ countries: ['CI'], price: null }]).errors['packagings.0.countryPrices.0.price']);
+  assert.ok(check([{ countries: ['CI'], price: 4500 }], { countries: { mode: 'pays', list: ['SN'] } }).errors['packagings.0.countryPrices.0.countries']);
+  assert.deepEqual(check([{ countries: ['FR'], price: 7.5 }], { prices: {} }).errors, {});
+  assert.equal('countryPrices' in check([]).value[0], false);
 });
 
 console.log(`\n${passed}/${passed} tests réussis`);

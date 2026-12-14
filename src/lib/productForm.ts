@@ -39,6 +39,8 @@ export type PackForm = {
   unit: PackUnit;
   /** Prix de l'emballage entier par devise ; vide = non vendu dans cette zone. */
   prices: { XOF: string; EUR: string; USD: string };
+  /** Pays qui ont leur propre prix pour cet emballage, dans leur devise. */
+  countryPrices: RetailGroupForm[];
   /** Nombre d'emballages commandés : palier, minimum, maximum (en emballages entiers). */
   step: string;
   min: string;
@@ -99,7 +101,7 @@ export type Form = {
 
 let sequence = 0;
 
-export const newPack = (): PackForm => ({ key: `emballage-${++sequence}`, id: '', label: '', qty: '', unit: 'g', prices: { XOF: '', EUR: '', USD: '' }, step: '1', min: '', max: '', audience: 'tous', available: true, photo: '', preview: '', description: '', countries: { mode: 'zone', list: [] }, isDefault: false });
+export const newPack = (): PackForm => ({ key: `emballage-${++sequence}`, id: '', label: '', qty: '', unit: 'g', prices: { XOF: '', EUR: '', USD: '' }, countryPrices: [], step: '1', min: '', max: '', audience: 'tous', available: true, photo: '', preview: '', description: '', countries: { mode: 'zone', list: [] }, isDefault: false });
 
 /** Emballage tel qu'il sera envoyé (et tel que l'aperçu client le montre pendant la saisie). */
 export const packInput = (k: PackForm): Packaging => ({
@@ -109,6 +111,7 @@ export const packInput = (k: PackForm): Packaging => ({
   unit: k.unit,
   prices: { XOF: parseNum(k.prices.XOF), EUR: parseNum(k.prices.EUR), USD: parseNum(k.prices.USD) },
   price: parseNum(k.prices.EUR),
+  ...(k.countryPrices.length > 0 ? { countryPrices: k.countryPrices.map((g) => ({ countries: g.countries, price: parseNum(g.price) })) } : null),
   // Palier laissé vide : 1 emballage. Minimum et maximum vides : non fixés.
   step: parseNum(k.step) ?? 1,
   min: parseNum(k.min),
@@ -199,6 +202,7 @@ export function toForm(p: Product | null, category: string): Form {
       qty: numStr(k.qty),
       unit: k.unit,
       prices: { XOF: numStr(k.prices?.XOF ?? null), EUR: numStr(k.prices ? (k.prices.EUR ?? null) : k.price), USD: numStr(k.prices?.USD ?? null) },
+      countryPrices: (k.countryPrices ?? []).map((g) => ({ key: `prix-pays-${++sequence}`, countries: [...g.countries], price: numStr(g.price) })),
       step: numStr(k.step ?? 1),
       min: numStr(k.min),
       max: numStr(k.max),

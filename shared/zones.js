@@ -30,13 +30,24 @@ export function packPrice(pack, currency) {
 }
 
 /**
- * Emballage proposé à un client de ce pays : actif, avec un prix dans la devise du pays, et permis
+ * Prix d'un emballage dans un pays : son prix propre (`countryPrices`, dans la devise du pays) s'il
+ * en a un, sinon celui de sa zone. Jamais converti ; `null` : pas vendu dans ce pays.
+ */
+export function packPriceIn(pack, country) {
+  const code = String(country ?? '').toUpperCase();
+  const own = (Array.isArray(pack?.countryPrices) ? pack.countryPrices : []).find((g) => Array.isArray(g?.countries) && g.countries.includes(code));
+  if (typeof own?.price === 'number' && Number.isFinite(own.price) && own.price > 0) return own.price;
+  return packPrice(pack, currencyOf(code));
+}
+
+/**
+ * Emballage proposé à un client de ce pays : actif, avec un prix dans ce pays (le sien ou celui de sa zone), et permis
  * par son réglage de pays (« toutes les zones avec un prix », « seulement ces pays », « sauf ces pays »).
  */
 export function packVisibleIn(pack, country) {
   if (!pack || pack.available === false) return false;
   const code = String(country ?? '').toUpperCase();
-  if (packPrice(pack, currencyOf(code)) === null) return false;
+  if (packPriceIn(pack, code) === null) return false;
   const list = Array.isArray(pack.countries?.list) ? pack.countries.list : [];
   if (pack.countries?.mode === 'pays') return list.includes(code);
   if (pack.countries?.mode === 'sauf') return !list.includes(code);

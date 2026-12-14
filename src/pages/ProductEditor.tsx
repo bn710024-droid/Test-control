@@ -48,7 +48,7 @@ import { prepareImage, type Prepared } from '../lib/image';
 import { newPack, newRetailGroup, packInput, toForm, toInput, type Form, type PackForm } from '../lib/productForm';
 import { ProductDiscount } from '../components/ProductDiscount';
 import { Choice, CountryList, CountryPrices, RuleRow } from '../components/CountryPrices';
-import { CURRENCIES, CURRENCY_SIGN, ZONE_LABEL, priceAlerts } from '../../shared/zones.js';
+import { CURRENCIES, CURRENCY_SIGN, ZONE_LABEL, currencyOf, priceAlerts } from '../../shared/zones.js';
 import { countryName } from '../../shared/catalog.js';
 import { PackPhoto } from '../components/PackPhoto';
 import { cx, glow } from '../lib/ui';
@@ -487,6 +487,7 @@ function Editor({ product }: { product: Product | null }) {
     const content = packContent(v);
     const name = k.label.trim() || 'Emballage sans nom';
     const pricesText = CURRENCIES.map((c) => (v.prices?.[c] ? amount(v.prices[c] as number, c) : '—')).join(' · ');
+    const ownText = k.countryPrices.map((g) => { const n = shown(parseNum(g.price)); return `${g.countries.map(countryName).join(', ') || 'Pays à choisir'} : ${n !== null ? amount(n, currencyOf(g.countries[0])) : 'prix à saisir'}`; }).join(' · ');
     const where = k.countries.mode === 'zone' ? 'Toutes les zones avec un prix' : `${k.countries.mode === 'pays' ? 'Seulement' : 'Sauf'} : ${k.countries.list.map(countryName).join(', ') || 'à choisir'}`;
     return (
       <RuleRow
@@ -495,7 +496,7 @@ function Editor({ product }: { product: Product | null }) {
         title={name}
         muted={!k.label.trim()}
         thumb={k.photo || null}
-        summary={[content || 'Contenu à préciser', pricesText, where, bad ? '' : packRuleText(v)].filter(Boolean).join(' · ')}
+        summary={[content || 'Contenu à préciser', pricesText, ownText, where, bad ? '' : packRuleText(v)].filter(Boolean).join(' · ')}
         extra={
           <button
             type="button"
@@ -917,6 +918,37 @@ function Editor({ product }: { product: Product | null }) {
                         À vérifier : {priceAlert}
                       </p>
                     )}
+
+                    {/* Un pays peut avoir son prix à lui, dans sa monnaie ; les autres gardent celui de leur zone. */}
+                    <CountryPrices
+                      groups={k.countryPrices}
+                      onChange={(countryPrices) => setPack(k.key, { countryPrices })}
+                      make={newRetailGroup}
+                      base={`packagings.${i}.countryPrices`}
+                      lead="Un pays avec un prix différent ? Ajoutez-le ici. Les autres pays gardent le prix de leur zone, au-dessus."
+                      summary={(g) => {
+                        const n = shown(parseNum(g.price));
+                        return n !== null && g.countries.length > 0 ? amount(n, currencyOf(g.countries[0])) : 'Prix à saisir';
+                      }}
+                      error={err}
+                      zone={zone}
+                      fields={(g, j, patch) => {
+                        const cur = g.countries.length > 0 ? currencyOf(g.countries[0]) : null;
+                        return (
+                          <Field
+                            label="Prix de l’emballage entier dans ces pays"
+                            inputMode={cur === 'XOF' ? 'numeric' : 'decimal'}
+                            placeholder={cur ? 'À saisir' : 'Choisissez d’abord le pays'}
+                            suffix={cur ? CURRENCY_SIGN[cur] : ''}
+                            value={g.price}
+                            onValue={(val) => patch({ price: val })}
+                            onBlur={() => touch(`packagings.${i}.countryPrices.${j}.price`)}
+                            error={err(`packagings.${i}.countryPrices.${j}.price`)}
+                            className="pr-[74px]"
+                          />
+                        );
+                      }}
+                    />
 
                     {/* 3. Combien d'emballages le client commande */}
                     <p className={head}>Nombre d’emballages par commande</p>

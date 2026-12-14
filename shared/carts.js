@@ -13,7 +13,7 @@
  */
 
 import { boxPrice } from './box.js';
-import { currencyOf, packVisibleIn } from './zones.js';
+import { currencyOf, packPriceIn, packVisibleIn } from './zones.js';
 
 export const CART_ACTIVE_MS = 24 * 3600 * 1000;
 export const CART_KEEP_MS = 30 * 24 * 3600 * 1000;
@@ -154,7 +154,7 @@ export function priceLine(doc, line, who) {
       const zone = who.zoneCountry || country;
       if (!packVisibleIn(raw, zone)) return none;
       const cur = currencyOf(zone);
-      return { known: true, name: p.name, format_label: raw.label, mode: null, unit: 'unit', noun: raw.noun ?? null, unit_price: raw.prices[cur] ?? null, currency: cur };
+      return { known: true, name: p.name, format_label: raw.label, mode: null, unit: 'unit', noun: raw.noun ?? null, unit_price: packPriceIn(raw, zone), currency: cur };
     }
     if (p.b2c === 'emballe') return none;
     if (!p.retail || p.retail.price === null) return none;

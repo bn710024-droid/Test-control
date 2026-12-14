@@ -10,7 +10,7 @@ import type { Mode, ProductRow } from '../../shared/catalog.js';
 import { zoneLabel } from '../../shared/catalog.js';
 import { sp } from '../lib/space';
 import { PRO_GROUPS, proPriceText } from '../../shared/pro.js';
-import { CURRENCIES, CURRENCY_SIGN, ZONE_LABEL } from '../../shared/zones.js';
+import { CURRENCIES, CURRENCY_SIGN, ZONE_LABEL, currencyOf } from '../../shared/zones.js';
 
 
 /** Photo détourée d'un produit sur son halo de teinte — jamais déformée, jamais sur fond plein. */
@@ -229,7 +229,7 @@ export function reachOf(p: Product): { key: string; tone: 'danger' | 'star' | 'l
   if (r?.kind === 'emballe') {
     const packs = (p.packagings ?? []).filter((k) => k.available !== false);
     if (packs.length === 0) return [{ key: 'reach', tone: 'danger', text: 'Aucun emballage : vendu nulle part' }];
-    const priced = CURRENCIES.filter((c) => packs.some((k) => (k.prices?.[c] ?? 0) > 0));
+    const priced = CURRENCIES.filter((c) => packs.some((k) => (k.prices?.[c] ?? 0) > 0 || (k.countryPrices ?? []).some((g) => currencyOf(g.countries[0]) === c)));
     if (priced.length === 0) return [{ key: 'reach', tone: 'danger', text: 'Aucun prix : vendu nulle part' }];
     const missing = CURRENCIES.filter((c) => !priced.includes(c));
     return missing.length === 0
