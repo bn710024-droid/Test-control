@@ -21,9 +21,11 @@ import { NO_SHOTS, sendShots, shotsOf, urlsOf, type PosterShots } from '../lib/p
 import { DEFAULT_BUTTON, LinkPicker, PhotoSheet, type LinkMode, type PhotosPub } from '../components/PhotoPost';
 import { ReactionsPanel, StatLine, type Stats } from '../components/Reactions';
 import { annonceState, type AnnonceState } from '../../shared/orders.js';
+import { type Topic } from '../../shared/videos.js';
+import { VideoDetails } from '../components/VideoDetails';
 
 type Audience = 'tous' | 'particulier' | 'pro';
-type VideoData = { title: string; description: string; audience: Audience; publishedAt: string; durationSec: number; videoUrl: string; posterUrl: string; width: number; height: number; demo?: boolean };
+type VideoData = { title: string; description: string; audience: Audience; publishedAt: string; durationSec: number; videoUrl: string; posterUrl: string; width: number; height: number; demo?: boolean; topic?: Topic | ''; productIds?: string[] };
 type AnnonceData = {
   product_id: string;
   accent: string;
@@ -69,9 +71,9 @@ const VIEW_TEXT: Record<View, { add: string; emptyTitle: string; emptyBody: stri
   videos: {
     add: 'Publier une vidéo',
     emptyTitle: 'Aucune vidéo',
-    emptyBody: 'Publiez la première vidéo de l’équipe. Tant qu’il n’y en a pas, l’espace Découvrir de l’application reste sans vidéo.',
-    where: 'Espace Découvrir de l’application · Favoris › Découvrir',
-    intro: 'Les vidéos de l’équipe. Le client les regarde, les aime et les commente : rien n’y mène à un produit. Les statistiques de chaque vidéo sont sur sa carte et dans sa fiche.',
+    emptyBody: 'Publiez la première vidéo de l’équipe. Tant qu’il n’y en a pas, l’onglet Vidéos reste vide.',
+    where: 'Onglet Vidéos de l’application et du site',
+    intro: 'Les vidéos de l’équipe. Le client les regarde, les aime, les commente, et ouvre les produits que vous y liez. Les statistiques de chaque vidéo sont sur sa carte et dans sa fiche.',
   },
   photos: {
     add: 'Publier des photos',
@@ -512,8 +514,8 @@ export default function Publications() {
             {view === 'annonces'
               ? 'Seules les annonces en cours sont envoyées, avec leur date de fin ; sans annonce en cours, pas de bandeau. L’application les relit toutes les minutes. Une annonce faite de votre image s’affiche en fond du bandeau : avec un bouton vers son produit, touchable, ou image seule, sans lien.'
               : view === 'photos'
-                ? 'L’application n’affiche pas encore les publications photo : l’écran reste à ajouter. Elles sont enregistrées et publiées ici, prêtes pour cette mise à jour.'
-                : 'L’application reliée lit ces vidéos (Favoris › Découvrir) et envoie ici les vues, les J’aime et les commentaires, sans le nom du compte pour l’instant.'}
+                ? 'L’application et le site affichent ces photos à côté des vidéos.'
+                : 'L’application et le site lisent ces vidéos et envoient ici les vues, les J’aime et les commentaires. Un commentaire n’est visible des autres clients que si vous l’affichez, dans la fiche de la vidéo.'}
             <span className="mt-2.5 flex items-center gap-2 rounded-2xl border border-line bg-black/25 p-1.5 pl-3.5">
               <code className="min-w-0 flex-1 truncate text-[12.5px] text-fg">{address}</code>
               <button type="button" onClick={() => copy(address)} className="press grid h-11 shrink-0 place-items-center rounded-full bg-surface-strong px-4 text-[13px] font-bold text-fg">
@@ -531,7 +533,7 @@ export default function Publications() {
         </div>
       )}
 
-      <VideoSheet target={editVideo} onClose={() => setEditVideo(null)} onSaved={() => load(true)} />
+      <VideoSheet products={linkable} target={editVideo} onClose={() => setEditVideo(null)} onSaved={() => load(true)} />
       <PhotoSheet target={editPhotos} onClose={() => setEditPhotos(null)} onSaved={() => load(true)} />
       <AnnonceSheet
         target={editAnnonce}
@@ -547,12 +549,12 @@ export default function Publications() {
 
 // ───────────── Fiche d'une vidéo
 
-function VideoSheet({ target, onClose, onSaved }: { target: VideoPub | 'new' | null; onClose: () => void; onSaved: () => void }) {
+function VideoSheet({ target, onClose, onSaved, products }: { products: Product[]; target: VideoPub | 'new' | null; onClose: () => void; onSaved: () => void }) {
   const { canEdit } = useAuth();
   const toast = useToast();
   const isNew = target === 'new';
   const current = target && target !== 'new' ? target : null;
-  const [form, setForm] = useState({ title: '', description: '', audience: 'tous' as Audience, publishedAt: today(), published: true });
+  const [form, setForm] = useState({ title: '', description: '', audience: 'tous' as Audience, publishedAt: today(), published: true, topic: '' as Topic | '', productIds: [] as string[] });
   const [picked, setPicked] = useState<Picked | null>(null);
   const [reading, setReading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -568,8 +570,8 @@ function VideoSheet({ target, onClose, onSaved }: { target: VideoPub | 'new' | n
     setStep(null);
     setForm(
       current
-        ? { title: current.data.title, description: current.data.description, audience: current.data.audience, publishedAt: current.data.publishedAt, published: current.published }
-        : { title: '', description: '', audience: 'tous', publishedAt: today(), published: true },
+        ? { title: current.data.title, description: current.data.description, audience: current.data.audience, publishedAt: current.data.publishedAt, published: current.published, topic: current.data.topic ?? '', productIds: current.data.productIds ?? [] }
+        : { title: '', description: '', audience: 'tous', publishedAt: today(), published: true, topic: '', productIds: [] },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
@@ -610,7 +612,7 @@ function VideoSheet({ target, onClose, onSaved }: { target: VideoPub | 'new' | n
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     try {
-      const data: Partial<VideoData> = { title: form.title, description: form.description, audience: form.audience, publishedAt: form.publishedAt };
+      const data: Partial<VideoData> = { title: form.title, description: form.description, audience: form.audience, publishedAt: form.publishedAt, topic: form.topic, productIds: form.productIds };
       if (picked) {
         setStep(`Envoi de la vidéo (${megabytes(picked.file.size)})…`);
         data.videoUrl = await upload('video', picked.file, picked.file.type);
@@ -691,7 +693,7 @@ function VideoSheet({ target, onClose, onSaved }: { target: VideoPub | 'new' | n
         </div>
       )}
       {width > height && height > 0 && (
-        <p className="mt-2 px-1 text-[12.5px] leading-[18px] text-star">Vidéo horizontale : l’espace Découvrir s’affiche en plein écran vertical, elle y paraîtra petite. Préférez un format vertical (9:16).</p>
+        <p className="mt-2 px-1 text-[12.5px] leading-[18px] text-star">Vidéo horizontale : les vidéos s’affichent en plein écran vertical, elle y sera très recadrée. Préférez un format vertical (9:16).</p>
       )}
       {picked && !picked.poster && <p className="mt-2 px-1 text-[12.5px] leading-[18px] text-star">L’image d’aperçu n’a pas pu être extraite : la vidéo sera publiée sans vignette.</p>}
       {errors.videoUrl && (
@@ -701,8 +703,9 @@ function VideoSheet({ target, onClose, onSaved }: { target: VideoPub | 'new' | n
       )}
       {src && canEdit && <GhostButton compact className="mt-3" label={reading ? 'Lecture…' : 'Remplacer le fichier'} disabled={reading || !!step} onClick={() => fileInput.current?.click()} />}
 
-      <Field label="Titre" value={form.title} maxLength={80} placeholder="Mangue du Sénégal : la campagne arrive" onValue={(v) => setForm((f) => ({ ...f, title: v }))} error={errors.title || undefined} hint="Sert à reconnaître la vidéo ici et à la lecture d’écran ; l’application ne l’affiche pas sur la vidéo." />
-      <TextArea label="Description" optional value={form.description} maxLength={220} className="!min-h-[92px]" onValue={(v) => setForm((f) => ({ ...f, description: v }))} error={errors.description || undefined} hint={`${form.description.trim().length} / 220 caractères · gardée ici, pas encore affichée par l’application.`} />
+      <Field label="Titre" value={form.title} maxLength={80} placeholder="Mangue du Sénégal : la campagne arrive" onValue={(v) => setForm((f) => ({ ...f, title: v }))} error={errors.title || undefined} hint="Affiché sur la vidéo, dans l’application et sur le site." />
+      <TextArea label="Description" optional value={form.description} maxLength={220} className="!min-h-[92px]" onValue={(v) => setForm((f) => ({ ...f, description: v }))} error={errors.description || undefined} hint={`${form.description.trim().length} / 220 caractères · affichée sous le titre.`} />
+      <VideoDetails topic={form.topic} productIds={form.productIds} products={products} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} />
       <p className="mb-[7px] mt-4 text-[13px] font-semibold text-fg-dim">Visible par</p>
       <Segmented
         label="Public de la vidéo"

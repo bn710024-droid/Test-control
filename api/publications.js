@@ -8,6 +8,8 @@ import { validateBox } from '../shared/box-form.js';
 import { soldBoxes } from './_boxes.js';
 import { announce, annonceNotice, pushHandler } from './_push.js';
 import { promotionsHandler } from './_promotions.js';
+import { publicComments, showComment, shownIds } from './_comments.js';
+import { topicOf, videoProducts } from '../shared/videos.js';
 
 /**
  * Publications de l'équipe.
@@ -20,8 +22,9 @@ import { promotionsHandler } from './_promotions.js';
  *    est vide et l'application n'affiche pas de bandeau.
  *  - Publications photo (une à dix photos que le client fait défiler, avec une description) :
  *    `GET /api/publications?public=photos`. Comme les vidéos, elles vivent dans l'espace
- *    « Publications » de l'application : rien n'y mène à un produit. Les liens vers un produit
- *    sont réservés aux annonces du bandeau d'accueil.
+ *    « Publications » de l'application : rien n'y mène à un produit.
+ *  - Une vidéo porte une catégorie (`topic`) et les produits qu'on y voit (`productIds`) ; les
+ *    commentaires choisis par l'équipe (`comments`) accompagnent vidéos et photos : api/_comments.js.
  *  - Statistiques des vidéos et des publications photo : l'application envoie ce que chaque
  *    compte a fait (vues, J'aime, commentaires) à `POST /api/publications?public=reactions`.
  *    `GET /api/publications` donne les totaux de chaque publication (`stats`) ;
@@ -51,7 +54,7 @@ const pathOf = (url) => (typeof url === 'string' && url.startsWith(base()) ? url
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 const today = () => new Date().toISOString().slice(0, 10);
 
-function validateVideo(src) {
+function validateVideo(src, productIds) {
   const errors = {};
   const title = str(src.title);
   if (!title) errors.title = 'Donnez un titre à la vidéo.';
@@ -72,6 +75,8 @@ function validateVideo(src) {
       description,
       audience,
       publishedAt,
+      topic: topicOf(src.topic),
+      productIds: videoProducts(src.productIds, productIds),
       durationSec: Math.round(num(src.durationSec, 3600)),
       videoUrl,
       posterUrl,
@@ -266,11 +271,11 @@ const filesOf = (kind, data) =>
   (kind === 'video' ? [data?.videoUrl, data?.posterUrl] : kind === 'photos' ? (data?.images ?? []).map((i) => i.url) : [data?.image_url, data?.image_wide_url]).filter(Boolean);
 
 async function check(kind, data, space) {
-  if (kind === 'video') return validateVideo(data);
   if (kind === 'photos') return validatePhotos(data);
   const products = await supabase.from('products').select('*');
   if (products.error) throw products.error;
-  return validateAnnonce(data, products.data.filter((p) => rowSpace(p) === space).map((p) => p.id), space);
+  const ids = products.data.filter((p) => rowSpace(p) === space).map((p) => p.id);
+  return kind === 'video' ? validateVideo(data, ids) : validateAnnonce(data, ids, space);
 }
 
 /**
@@ -326,6 +331,7 @@ export default async function handler(req, res) {
       const live = (kind) => all.data.filter((r) => r.kind === kind && r.published && stateOf('publications', r, seals) === 'ok');
       // Cache court, comme le catalogue : une vidéo publiée est servie à l'application en quelques secondes.
       if (pub === 'videos') {
+        const comments = await publicComments(seals);
         res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=5, stale-while-revalidate=5');
         return res.status(200).json(
           live('video')
@@ -338,17 +344,21 @@ export default async function handler(req, res) {
               videoUrl: r.data.videoUrl,
               posterUrl: r.data.posterUrl,
               audience: r.data.audience,
+              topic: r.data.topic ?? '',
+              productIds: r.data.productIds ?? [],
+              comments: comments[r.id] ?? [],
             }))
             .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)),
         );
       }
       if (pub === 'photos') {
+        const comments = await publicComments(seals);
         res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=5, stale-while-revalidate=5');
         return res.status(200).json(
           live('photos')
             // De la plus récente à la plus ancienne ; le même jour, la dernière créée d'abord.
             .sort((a, b) => b.data.publishedAt.localeCompare(a.data.publishedAt) || String(b.created_at).localeCompare(String(a.created_at)))
-            .map((r) => ({ id: r.id, images: r.data.images, description: r.data.description, publishedAt: r.data.publishedAt, audience: r.data.audience })),
+            .map((r) => ({ id: r.id, images: r.data.images, description: r.data.description, publishedAt: r.data.publishedAt, audience: r.data.audience, comments: comments[r.id] ?? [] })),
         );
       }
       if (pub === 'annonces') {
@@ -389,6 +399,7 @@ export default async function handler(req, res) {
         });
         const stats = { views: 0, likes: 0, comments: 0 };
         for (const r of list) stats[r.kind === 'view' ? 'views' : r.kind === 'like' ? 'likes' : 'comments'] += REACTION_KINDS.includes(r.kind) ? 1 : 0;
+        const shown = await shownIds(seals, detail);
         res.setHeader('Cache-Control', 'no-store');
         return res.status(200).json({
           stats,
@@ -402,6 +413,7 @@ export default async function handler(req, res) {
               name: r.account_name || '',
               type: r.account_type === 'pro' ? 'pro' : 'particulier',
               text: r.kind === 'comment' ? r.body : '',
+              ...(r.kind === 'comment' ? { shown: shown.has(r.id) } : null),
               at: r.at ?? r.created_at,
             })),
         });
@@ -487,6 +499,13 @@ export default async function handler(req, res) {
 
       const current = all.data.find((r) => r.id === body.id);
       if (!current) return res.status(404).json({ error: 'Publication introuvable : elle a peut-être été supprimée.' });
+      // Un commentaire choisi par l'équipe devient visible des autres clients, ou cesse de l'être.
+      if (body.comment !== undefined) {
+        const comment = hasStats(current) && typeof body.shown === 'boolean' ? await showComment(current.id, body.comment, body.shown) : null;
+        if (!comment) return res.status(404).json({ error: 'Ce commentaire n’existe plus : son auteur l’a peut-être supprimé.' });
+        await log(admin, 'update', 'publication', current.id, `Commentaire « ${firstWords(comment.body)} » ${body.shown ? 'affiché aux clients' : 'retiré de l’affichage'}`);
+        return res.status(200).json({ ok: true });
+      }
       const merged = { ...current.data, ...(body.data && typeof body.data === 'object' ? body.data : {}) };
       const checked = await check(current.kind, merged, space);
       if (Object.keys(checked.errors).length > 0) {
