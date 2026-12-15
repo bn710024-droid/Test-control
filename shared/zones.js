@@ -1,18 +1,16 @@
 /**
  * Zones et devises des particuliers — source unique, publiée dans le catalogue (`zones`) pour
  * l'application. La devise d'un client découle du pays de son COMPTE, jamais d'un choix :
- *  - franc CFA (XOF) : Afrique de l'Ouest — SN, CI, ML, BF, NE, BJ, TG, GW ;
- *  - euro (EUR) : Union européenne + GB, CH, NO, IS, LI, MC, AD, SM, VA, ME, XK ;
+ *  - franc CFA (XOF) : le Sénégal ;
  *  - dollar (USD) : tous les autres pays, et un pays inconnu.
+ * Décision du 15/12/2026 : plus d'euro chez les particuliers. Les prix en euros déjà saisis restent
+ * rangés mais ne servent plus (aucun pays n'est en euro). Les pros gardent leurs groupes (shared/pro.js).
  */
-export const XOF_COUNTRIES = ['SN', 'CI', 'ML', 'BF', 'NE', 'BJ', 'TG', 'GW'];
-export const EUR_COUNTRIES = [
-  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU',
-  'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE',
-  'GB', 'CH', 'NO', 'IS', 'LI', 'MC', 'AD', 'SM', 'VA', 'ME', 'XK',
-];
-export const CURRENCIES = ['XOF', 'EUR', 'USD'];
-export const ZONE_LABEL = { XOF: 'Afrique de l’Ouest', EUR: 'Europe', USD: 'Amérique et reste du monde' };
+export const XOF_COUNTRIES = ['SN'];
+export const EUR_COUNTRIES = [];
+/** Devises proposées à la saisie (emballages, box, promotions, transport). */
+export const CURRENCIES = ['XOF', 'USD'];
+export const ZONE_LABEL = { XOF: 'Sénégal', EUR: 'Europe', USD: 'Tous les autres pays' };
 export const CURRENCY_SIGN = { XOF: 'F CFA', EUR: '€', USD: '$' };
 
 /** Devise d'un pays (code ISO à deux lettres). Pays inconnu : dollar. */

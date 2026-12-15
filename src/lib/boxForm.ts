@@ -1,8 +1,9 @@
 import type { BoxUnit } from '../../shared/box.js';
 import { numStr, parseNum } from './format';
 
-export const CURRENCIES = ['XOF', 'EUR', 'USD'] as const;
-type CurrencyCode = (typeof CURRENCIES)[number];
+/** Devises proposées à la saisie : F CFA (Sénégal) et dollar (tous les autres pays). */
+type CurrencyCode = 'XOF' | 'EUR' | 'USD';
+export const CURRENCIES: readonly CurrencyCode[] = ['XOF', 'USD'];
 
 /** Une box telle que la tour la range dans son annonce (shared/box-form.js). */
 export type BoxData = { items: { product_id: string; amount: number; unit: BoxUnit }[]; prices: Record<CurrencyCode, number | null>; details: string; stock: number | null };

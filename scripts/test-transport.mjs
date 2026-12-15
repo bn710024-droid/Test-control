@@ -22,12 +22,12 @@ test('anciennes valeurs reprises : nombre = euros ; { fee, currency }', () => {
 test('trois montants par zone, cases vides permises', () => {
   const { errors, value } = validateTransport({ sn: { XOF: 2000, EUR: 3, USD: null }, eu: { EUR: 9.5 } });
   assert.deepEqual(errors, {});
-  assert.deepEqual(value.sn, { XOF: 2000, EUR: 3, USD: null });
-  assert.deepEqual(value.monde, { XOF: null, EUR: null, USD: null });
+  // Deux devises : F CFA (Sénégal) et dollar ; un montant en euros n'est plus gardé.
+  assert.deepEqual(value.sn, { XOF: 2000, USD: null });
+  assert.deepEqual(value.monde, { XOF: null, USD: null });
 });
 test('F CFA entier ; montant négatif ou trop grand refusé', () => {
   assert.ok(validateTransport({ sn: { XOF: 12.5 } }).errors['sn.XOF']);
-  assert.ok(validateTransport({ eu: { EUR: -1 } }).errors['eu.EUR']);
   assert.ok(validateTransport({ na: { USD: 20000 } }).errors['na.USD']);
 });
 test('zones publiées avec leurs montants', () => {

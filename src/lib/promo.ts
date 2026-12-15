@@ -4,8 +4,9 @@ import { currencyOf } from '../../shared/zones.js';
 import type { Product } from '../contexts/DataContext';
 import { numStr, parseNum } from './format';
 
-export const CURRENCIES = ['XOF', 'EUR', 'USD'] as const;
-export type CurrencyCode = (typeof CURRENCIES)[number];
+/** Devises proposées à la saisie : F CFA (Sénégal) et dollar (tous les autres pays). */
+export type CurrencyCode = 'XOF' | 'EUR' | 'USD';
+export const CURRENCIES: readonly CurrencyCode[] = ['XOF', 'USD'];
 export type Amounts = Record<CurrencyCode, number | null>;
 
 /** Une promotion telle que la tour la range (shared/promo-form.js). */

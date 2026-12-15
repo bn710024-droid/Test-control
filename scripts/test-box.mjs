@@ -15,7 +15,8 @@ const check = (src) => { const e = {}; return { e, v: validateBox(src, ['mangue'
 test('saisie juste', () => {
   const { e, v } = check(RAW);
   assert.deepEqual(e, {});
-  assert.deepEqual(v.prices, { XOF: 15000, EUR: 25, USD: null });
+  // Plus d'euro chez les particuliers : le prix en euros saisi n'est pas gardé.
+  assert.deepEqual(v.prices, { XOF: 15000, USD: null });
   assert.equal(v.details, 'Cadeau');
 });
 test('saisie refusée : vide, quantité, prix, francs à virgule, stock', () => {
@@ -46,7 +47,8 @@ test('stock épuisé', () => {
 const doc = { products: [], boxes: [{ id: 'a-1', name: 'Box surprise', box: BOX }] };
 test('panier : la box est chiffrée dans la devise du client, ou pas du tout', () => {
   const line = { line_id: 'a-1', name: 'x' };
-  assert.deepEqual([priceLine(doc, line, { country: 'SN', zoneCountry: 'SN' }).unit_price, priceLine(doc, line, { country: 'FR', zoneCountry: 'FR' }).unit_price], [15000, 25]);
+  assert.deepEqual([priceLine(doc, line, { country: 'SN', zoneCountry: 'SN' }).unit_price, priceLine(doc, line, { country: 'FR', zoneCountry: 'FR' }).known], [15000, false]);
+  // Hors Sénégal, la box se paie en dollars : sans prix en $, elle n'est pas chiffrée (son prix en € ne sert plus).
   assert.equal(priceLine(doc, line, { country: 'US', zoneCountry: 'US' }).known, false);
   assert.equal(priceLine(doc, line, { country: 'SN', pro: true }).known, false);
 });

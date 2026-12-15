@@ -9,8 +9,8 @@ const fmt = (id, prices, extra = {}) => ({ id, label: id, available: true, price
 const doc = {
   products: [
     { id: 'baobab', available: true, category: 'transformes', b2c: 'emballe', visibility: { mode: 'monde', countries: [] }, retail: null,
-      formats: [fmt('sachet', { XOF: null, EUR: 3.9, USD: null }), fmt('sachet-sn', { XOF: 2500, EUR: null, USD: null }, { countries: { mode: 'pays', list: ['SN'] }, isDefault: true })] },
-    { id: 'ananas-seche', available: true, category: 'seches', b2c: 'emballe', visibility: { mode: 'monde', countries: [] }, retail: null, formats: [fmt('sachet', { XOF: null, EUR: 2.9, USD: null })] },
+      formats: [fmt('sachet', { XOF: null, EUR: null, USD: 3.9 }), fmt('sachet-sn', { XOF: 2500, EUR: null, USD: null }, { countries: { mode: 'pays', list: ['SN'] }, isDefault: true })] },
+    { id: 'ananas-seche', available: true, category: 'seches', b2c: 'emballe', visibility: { mode: 'monde', countries: [] }, retail: null, formats: [fmt('sachet', { XOF: null, EUR: null, USD: 2.9 })] },
     { id: 'pomme', available: true, category: 'fruits', b2c: 'frais', visibility: { mode: 'monde', countries: [] }, retail: null, formats: [] },
     { id: 'masque', available: false, category: 'fruits', b2c: 'emballe', visibility: { mode: 'monde', countries: [] }, formats: [fmt('x', { XOF: 1, EUR: 1, USD: 1 })] },
   ],
@@ -32,13 +32,13 @@ t('France : €, baobab et ananas séché ; produit frais éteint et produit mas
   assert.deepEqual(r.products.map((p) => [p.id, p.price]), [['baobab', 3.9], ['ananas-seche', 2.9]]);
 });
 t('Emballage : prix propre à la Côte d’Ivoire, la liste des prix des autres pays n’est pas envoyée', () => {
-  const one = { ...doc, products: [{ ...doc.products[0], formats: [fmt('pot', { XOF: 4000, EUR: 7, USD: null }, { countryPrices: [{ countries: ['CI'], price: 4500 }] })] }] };
+  const one = { ...doc, products: [{ ...doc.products[0], formats: [fmt('pot', { XOF: 4000, EUR: null, USD: 7 }, { countryPrices: [{ countries: ['CI'], price: 6.5 }] })] }] };
   const at = (country) => resolveDocument(one, { space: 'b2c', country, all: false }).products[0];
-  assert.deepEqual(['SN', 'CI', 'FR'].map((c) => [at(c).price, at(c).formats[0].price, at(c).currency]), [[4000, 4000, 'XOF'], [4500, 4500, 'XOF'], [7, 7, 'EUR']]);
+  assert.deepEqual(['SN', 'CI', 'FR'].map((c) => [at(c).price, at(c).formats[0].price, at(c).currency]), [[4000, 4000, 'XOF'], [6.5, 6.5, 'USD'], [7, 7, 'USD']]);
   assert.equal(at('CI').formats[0].countryPrices, undefined);
 });
-t('États-Unis : aucun prix en $, rien', () => {
-  assert.equal(resolveDocument(doc, { space: 'b2c', country: 'US', all: false }).products.length, 0);
+t('Sénégal : seulement les emballages en F CFA', () => {
+  assert.deepEqual(resolveDocument(doc, { space: 'b2c', country: 'SN', all: false }).products.map((p) => [p.id, p.price, p.currency]), [['baobab', 2500, 'XOF']]);
 });
 const pro = { countries: { mode: 'all', list: [] }, offers: [
   { mode: 'avion', unit: 'kg', min: 500, step: 500, max: null, groups: { eu: { currency: 'EUR', EXW: 2, FOB: 2.5 }, af: { currency: 'XOF', EXW: 1500, FOB: null } }, exceptions: [{ countries: ['DE'], offered: false, currency: 'EUR', EXW: null, FOB: null }] },

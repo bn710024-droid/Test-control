@@ -10,8 +10,6 @@
  * « Prix sur demande ». Exceptions : des pays précis avec leur propre prix (dans la devise de leur
  * groupe). La devise de l'acheteur est celle du groupe du pays de son COMPTE.
  */
-import { EUR_COUNTRIES } from './zones.js';
-
 export const PRO_GROUPS = [
   { id: 'eu', label: 'Europe', currency: 'EUR' },
   { id: 'na', label: 'Amérique du Nord', currency: 'USD' },
@@ -21,8 +19,13 @@ export const PRO_GROUPS = [
 export const PRO_GROUP_IDS = PRO_GROUPS.map((g) => g.id);
 export const PRO_SIGN = { EUR: '€', USD: '$', XOF: 'F CFA' };
 
-/** Europe : la zone euro des particuliers, plus les autres pays européens hors Russie et Turquie. */
-export const PRO_EUROPE = [...EUR_COUNTRIES, 'AL', 'BA', 'BY', 'MD', 'MK', 'RS', 'UA'];
+/** Europe : Union européenne, GB, CH, NO, IS, LI, MC, AD, SM, VA, ME, XK, et les autres pays européens hors Russie et Turquie. */
+export const PRO_EUROPE = [
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU',
+  'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE',
+  'GB', 'CH', 'NO', 'IS', 'LI', 'MC', 'AD', 'SM', 'VA', 'ME', 'XK',
+  'AL', 'BA', 'BY', 'MD', 'MK', 'RS', 'UA',
+];
 export const PRO_NORTH_AMERICA = ['US', 'CA', 'MX'];
 export const PRO_AFRICA = [
   'DZ', 'AO', 'BJ', 'BW', 'BF', 'BI', 'CV', 'CM', 'CF', 'TD', 'KM', 'CG', 'CD', 'CI', 'DJ', 'EG', 'GQ', 'ER',
