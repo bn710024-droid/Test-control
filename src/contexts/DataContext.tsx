@@ -6,6 +6,7 @@ import { useAuth } from './AuthContext';
 import { blobToBase64 } from '../lib/image';
 import { currentMonth } from '../lib/format';
 import type { Scenes } from '../../shared/scenes.js';
+import type { Seo, SeoSite } from '../../shared/seo.js';
 import {
   completeness,
   type CategoryRow,
@@ -40,6 +41,9 @@ export type Settings = {
   terms: ProTerms | null;
   /** Photos des pages et du suivi réglées dans la tour. `null` : celles d'origine partout. */
   scenes: Scenes | null;
+  /** Référencement de l'espace (fiches, rayons, origines, marchés) et réglage commun du site public. */
+  seo: Seo | null;
+  seosite: SeoSite | null;
   updated: Record<string, string>;
   seals: Record<string, Seal>;
 };
@@ -97,6 +101,8 @@ type DataValue = {
   sealRefs: (refs: string[]) => Promise<{ sealed: string[]; refused: { ref: string; error: string }[] }>;
   uploadImage: (kind: 'products' | 'categories' | 'packagings' | 'scenes', id: string, blob: Blob) => Promise<string>;
   saveScenes: (scenes: Scenes) => Promise<void>;
+  saveSeo: (seo: Seo) => Promise<void>;
+  saveSeoSite: (site: SeoSite) => Promise<void>;
 };
 
 const DataContext = createContext<DataValue | null>(null);
@@ -339,6 +345,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
     savePayments: async (payments) => {
       guard();
       await api('/api/settings', { method: 'PUT', body: { key: 'payments', value: payments } });
+      await refresh();
+    },
+    saveSeo: async (seo) => {
+      guard();
+      await api('/api/settings', { method: 'PUT', body: { key: 'seo', value: seo } });
+      await refresh();
+    },
+    saveSeoSite: async (site) => {
+      guard();
+      await api('/api/settings', { method: 'PUT', body: { key: 'seosite', value: site } });
       await refresh();
     },
     saveScenes: async (scenes) => {

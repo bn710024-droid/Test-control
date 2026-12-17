@@ -13,6 +13,7 @@ import { withoutSoldOut } from './_boxes.js';
 import { publishedBox } from '../shared/box-form.js';
 import { announce, annonceNotice } from './_push.js';
 import { publishedScenes } from '../shared/scenes.js';
+import { buildSpacePlan, publicSite } from '../shared/seo.js';
 
 /**
  * Catalogue publié — lecture publique, sans authentification.
@@ -37,7 +38,7 @@ export default async function handler(req, res) {
     // Un particulier ne voit jamais un produit pro, et l'inverse.
     const space = spaceOf(req);
     const [src, annonces] = await Promise.all([
-      loadCatalogSource(['filters', 'missing', 'gp', 'payments', 'transport', 'scenes'], space),
+      loadCatalogSource(['filters', 'missing', 'gp', 'payments', 'transport', 'scenes', 'seo', 'seosite'], space),
       supabase.from('publications').select('*').eq('kind', 'annonce').eq('published', true).order('sort_order', { ascending: true }),
     ]);
     if (annonces.error) throw annonces.error;
@@ -153,6 +154,19 @@ export default async function handler(req, res) {
       const scenesRow = settings.data.find((r) => r.key === settingKey(space, 'scenes')) ?? null;
       const scenes = scenesRow && stateOf('settings', scenesRow, seals) === 'ok' ? publishedScenes(scenesRow.value) : null;
       if (scenes) appDoc.scenes = scenes;
+      // `seo=1` : le plan des pages publiques de cet espace (site/api/vitrine.js), calculé ici à
+      // partir du catalogue publié. `rapport=1` : la raison de chaque page non publiée (tour).
+      if (String(req.query?.seo ?? '') === '1') {
+        const sealed = (k) => {
+          const row = settings.data.find((r) => r.key === settingKey(space, k)) ?? null;
+          return row && stateOf('settings', row, seals) === 'ok' ? row.value : null;
+        };
+        const site = sealed('seosite');
+        const proto = String(req.headers?.['x-forwarded-proto'] ?? '').split(',')[0] || (String(req.headers?.host ?? '').startsWith('localhost') ? 'http' : 'https');
+        const { pages, report } = buildSpacePlan(appDoc, sealed('seo'), site, `${proto}://${req.headers?.host}`, space);
+        res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=300');
+        return res.status(200).json({ schema: 1, space, updatedAt: appDoc.updatedAt, site: publicSite(site), pages, ...(String(req.query?.rapport ?? '') === '1' ? { report } : null) });
+      }
       // Promotions en cours (particuliers seulement) ; celles à venir ne sont pas dévoilées.
       if (space === 'b2c') appDoc.promotions = await livePromotions(appDoc, seals);
       // `pays` (site web) : le catalogue déjà calculé pour ce pays — prix, devise, emballages,

@@ -49,6 +49,7 @@ const TABS: Tab[] = [
   { to: '/promotions', label: 'Promotions', end: false, hint: 'Black Friday, cadeaux, livraison offerte' },
   { to: '/publications', label: 'Publications', end: false, hint: 'Vidéos, photos et annonces' },
   { to: '/photos', label: 'Photos de l’app', end: false, hint: 'Photos des pages et du suivi de commande' },
+  { to: '/referencement', label: 'Référencement', end: false, hint: 'Google, langues, pages publiques' },
   { to: '/introuvables', label: 'Introuvables', end: false, hint: 'Demandes des clients' },
   { to: '/reglages', label: 'Réglages', end: false, hint: 'Compte, équipe, règles, publication' },
 ];

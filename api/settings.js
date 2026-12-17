@@ -1,13 +1,14 @@
 import supabase from './db-client.js';
 import { removeUnusedPhotos } from './_files.js';
 import { preflight, requireAdmin, readBody, log, serverError } from './_lib.js';
-import { loadSeals, stateOf, sealRows, unseal, SEALED_TABLES, keyColumn, spaceOf, settingKey, SPACE_SETTINGS } from './_seal.js';
+import { loadSeals, stateOf, sealRows, unseal, SEALED_TABLES, keyColumn, spaceOf, settingKey, SPACE_SETTINGS, COMMON_SETTINGS } from './_seal.js';
 import { PRO_LIMITS } from '../shared/pro.js';
 import { validateRules, validateProduct, validateCategory, DEFAULT_RULES } from '../shared/catalog.js';
 import { validateRequestMessage } from '../shared/requests.js';
 import { validatePayments } from '../shared/payments.js';
 import { validateTransport } from '../shared/transport.js';
 import { validateScenes, sceneUrls } from '../shared/scenes.js';
+import { validateSeo, validateSeoSite } from '../shared/seo.js';
 
 /**
  * Réglages du catalogue :
@@ -28,8 +29,8 @@ export default async function handler(req, res) {
       if (error) throw error;
       // Chaque espace lit SES réglages (ceux des Pros sous « pro.<clé> ») et les réglages communs.
       const space = spaceOf(req);
-      const out = { space, rules: DEFAULT_RULES, compat: null, link: null, filters: null, missing: null, payments: null, transport: null, terms: null, scenes: null, updated: {}, seals: {} };
-      const wanted = new Map(['rules', 'compat', 'link', ...SPACE_SETTINGS[space]].map((k) => [settingKey(space, k), k]));
+      const out = { space, rules: DEFAULT_RULES, compat: null, link: null, filters: null, missing: null, payments: null, transport: null, terms: null, scenes: null, seo: null, seosite: null, updated: {}, seals: {} };
+      const wanted = new Map([...COMMON_SETTINGS, 'compat', ...SPACE_SETTINGS[space]].map((k) => [settingKey(space, k), k]));
       for (const row of data) {
         const key = wanted.get(row.key);
         if (!key) continue;
@@ -44,13 +45,13 @@ export default async function handler(req, res) {
       const body = readBody(req);
       const { key, value } = body;
       const space = spaceOf(req, body);
-      if (!['rules', 'link', ...SPACE_SETTINGS[space]].includes(key)) {
+      if (![...COMMON_SETTINGS, ...SPACE_SETTINGS[space]].includes(key)) {
         return res.status(400).json({ error: space === 'b2b' ? 'Ce réglage appartient à l’espace Particuliers.' : 'Ce réglage appartient à l’espace Pros.' });
       }
       const stored = settingKey(space, key);
       // Les filtres de l'accueil et le message des produits introuvables se règlent par toute
       // l'équipe, comme les rayons et les publications ; le reste est réservé aux responsables.
-      const admin = await requireAdmin(req, res, { owner: !['filters', 'missing', 'terms', 'scenes'].includes(key) });
+      const admin = await requireAdmin(req, res, { owner: !['filters', 'missing', 'terms', 'scenes', 'seo'].includes(key) });
       if (!admin) return;
       const now = new Date().toISOString();
 
@@ -112,6 +113,16 @@ export default async function handler(req, res) {
         // Images remplacées ou retirées : supprimées si plus rien ne les cite (celles gardées le sont).
         await removeUnusedPhotos(['tout', 'saison'].map((id) => old?.value?.[id]?.image_url));
         await log(admin, 'update', 'settings', stored, `Filtres de l’accueil${space === 'b2b' ? ' (Pros)' : ''} modifiés (nom ou photo)`);
+        return res.status(200).json({ key, value: data.value });
+      }
+
+      // Référencement : fiches, rayons, origines et marchés de l'espace (toute l'équipe) ; réglage
+      // commun du site public (adresse, langues, entreprise, pages) réservé aux responsables.
+      if (key === 'seo' || key === 'seosite') {
+        const { errors, value: v } = key === 'seo' ? validateSeo(value) : validateSeoSite(value);
+        if (Object.keys(errors).length > 0) return res.status(400).json({ error: Object.values(errors)[0], fields: errors });
+        const data = await save({ key: stored, value: v });
+        await log(admin, 'update', 'settings', stored, key === 'seo' ? `Référencement${space === 'b2b' ? ' (Pros)' : ''} modifié` : 'Site public : réglages du référencement modifiés');
         return res.status(200).json({ key, value: data.value });
       }
 
