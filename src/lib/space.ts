@@ -9,7 +9,7 @@ export type Space = 'b2c' | 'b2b';
 export type SpaceSlug = 'particuliers' | 'pros';
 
 export const SPACES: Record<Space, { slug: SpaceSlug; label: string; short: string; hint: string }> = {
-  b2c: { slug: 'particuliers', label: 'Particuliers', short: 'Particuliers', hint: 'Produits emballés, prix en F CFA, € et $, commandes et livraison' },
+  b2c: { slug: 'particuliers', label: 'Particuliers', short: 'Particuliers', hint: 'Produits emballés, prix en F CFA (Sénégal) et en $, commandes et livraison' },
   b2b: { slug: 'pros', label: 'Grossistes et importateurs', short: 'Pros', hint: 'Offres avion et bateau, EXW / FOB, demandes et programmes' },
 };
 export const spaceOfSlug = (slug: string | undefined): Space | null => (slug === 'particuliers' ? 'b2c' : slug === 'pros' ? 'b2b' : null);

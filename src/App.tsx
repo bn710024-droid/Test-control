@@ -25,6 +25,7 @@ const Categories = lazyScreen(() => import('./pages/Categories'));
 const Settings = lazyScreen(() => import('./pages/Settings'));
 const Promotions = lazyScreen(() => import('./pages/Promotions'));
 const Publications = lazyScreen(() => import('./pages/Publications'));
+const Photos = lazyScreen(() => import('./pages/Photos'));
 const Requests = lazyScreen(() => import('./pages/Requests'));
 // L'espace commandes : un univers à part, avec son cadre et ses trois pages.
 const OrdersLayout = lazyScreen(() => import('./pages/Orders').then((m) => ({ default: m.OrdersLayout })));
@@ -191,6 +192,7 @@ const router = createHashRouter([
       { path: 'introuvables', element: later(<Requests />) },
       { path: 'promotions', element: later(<Promotions />) },
       { path: 'publications', element: later(<Publications />) },
+      { path: 'photos', element: later(<Photos />) },
       { path: 'reglages', element: later(<Settings />) },
       { path: 'commandes', element: later(<OrdersList />) },
       { path: 'commandes/paniers', element: later(<OrdersCarts />) },

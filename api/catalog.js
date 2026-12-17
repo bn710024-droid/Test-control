@@ -12,6 +12,7 @@ import { livePromotions } from './_promotions.js';
 import { withoutSoldOut } from './_boxes.js';
 import { publishedBox } from '../shared/box-form.js';
 import { announce, annonceNotice } from './_push.js';
+import { publishedScenes } from '../shared/scenes.js';
 
 /**
  * Catalogue publié — lecture publique, sans authentification.
@@ -36,7 +37,7 @@ export default async function handler(req, res) {
     // Un particulier ne voit jamais un produit pro, et l'inverse.
     const space = spaceOf(req);
     const [src, annonces] = await Promise.all([
-      loadCatalogSource(['filters', 'missing', 'gp', 'payments', 'transport'], space),
+      loadCatalogSource(['filters', 'missing', 'gp', 'payments', 'transport', 'scenes'], space),
       supabase.from('publications').select('*').eq('kind', 'annonce').eq('published', true).order('sort_order', { ascending: true }),
     ]);
     if (annonces.error) throw annonces.error;
@@ -148,6 +149,10 @@ export default async function handler(req, res) {
         ? gpRow.value.countries.filter((c) => isCountryCode(c) && (!asked || c === asked)).map((country) => ({ country, options: [option] }))
         : [];
       const appDoc = toAppDocument(doc, { demoIds, gp });
+      // Photos des pages et du suivi réglées dans la tour (absentes : celles de l'application).
+      const scenesRow = settings.data.find((r) => r.key === settingKey(space, 'scenes')) ?? null;
+      const scenes = scenesRow && stateOf('settings', scenesRow, seals) === 'ok' ? publishedScenes(scenesRow.value) : null;
+      if (scenes) appDoc.scenes = scenes;
       // Promotions en cours (particuliers seulement) ; celles à venir ne sont pas dévoilées.
       if (space === 'b2c') appDoc.promotions = await livePromotions(appDoc, seals);
       // `pays` (site web) : le catalogue déjà calculé pour ce pays — prix, devise, emballages,

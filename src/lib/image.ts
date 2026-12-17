@@ -149,3 +149,29 @@ export function blobToBase64(blob: Blob): Promise<string> {
     reader.readAsDataURL(blob);
   });
 }
+
+/** Photo de page ou de suivi : une photo pleine (jamais rognée), réduite à `maxSide` px de côté au plus. */
+export type PreparedPhoto = { blob: Blob; previewUrl: string; width: number; height: number; bytes: number };
+const PHOTO_BYTES = 2.8 * 1024 * 1024;
+
+export async function preparePhoto(file: File, maxSide: number): Promise<PreparedPhoto> {
+  if (!ACCEPTED.includes(file.type)) throw new Error('Format non pris en charge. Choisissez une image PNG, WebP ou JPEG.');
+  if (file.size > 25 * 1024 * 1024) throw new Error('Fichier trop lourd (25 Mo au plus avant préparation).');
+  const img = await load(file);
+  if (!img.naturalWidth || !img.naturalHeight) throw new Error('Image vide ou illisible.');
+  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Ce navigateur ne permet pas de préparer l’image.');
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  // Qualité baissée pas à pas tant que la photo dépasse la limite d'envoi.
+  for (const quality of [0.84, 0.74, 0.62]) {
+    const blob = (await toBlob(canvas, 'image/webp', quality)) ?? (await toBlob(canvas, 'image/jpeg', quality));
+    if (blob && blob.size <= PHOTO_BYTES) {
+      return { blob, previewUrl: URL.createObjectURL(blob), width: canvas.width, height: canvas.height, bytes: blob.size };
+    }
+  }
+  throw new Error('Photo trop lourde même réduite. Essayez une image plus simple.');
+}

@@ -56,7 +56,7 @@ export const spaceOf = (req, body) => {
 /** Espace d'une ligne (les lignes d'avant la séparation n'en ont pas : Particuliers). */
 export const rowSpace = (row) => (row?.space === 'b2b' ? 'b2b' : 'b2c');
 /** Réglages propres à un espace : ceux des Pros sont rangés sous « pro.<clé> ». */
-export const SPACE_SETTINGS = { b2c: ['filters', 'missing', 'payments', 'transport'], b2b: ['filters', 'missing', 'terms'] };
+export const SPACE_SETTINGS = { b2c: ['filters', 'missing', 'payments', 'transport', 'scenes'], b2b: ['filters', 'missing', 'terms', 'scenes'] };
 export const settingKey = (space, key) => (space === 'b2b' && SPACE_SETTINGS.b2b.includes(key) ? `pro.${key}` : key);
 export const keyColumn = (table) => (table === 'settings' ? 'key' : 'id');
 export const refOf = (table, row) => `${table}:${row[keyColumn(table)]}`;

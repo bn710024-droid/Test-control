@@ -7,6 +7,7 @@ import { validateRules, validateProduct, validateCategory, DEFAULT_RULES } from 
 import { validateRequestMessage } from '../shared/requests.js';
 import { validatePayments } from '../shared/payments.js';
 import { validateTransport } from '../shared/transport.js';
+import { validateScenes, sceneUrls } from '../shared/scenes.js';
 
 /**
  * Réglages du catalogue :
@@ -14,6 +15,7 @@ import { validateTransport } from '../shared/transport.js';
  *  - `compat` : ce que l'application d'achat connaît en dur (rayons, photos embarquées) ;
  *  - `link`   : état, déclaré à la main, du branchement de l'application d'achat ;
  *  - `filters`: nom et photo des deux filtres de l'accueil, « Tout » et « De saison » ;
+ *  - `scenes` : photos des pages et du suivi de commande (shared/scenes.js) ;
  *  - `missing`: le message qui demande au client quel produit il recherche, quand il ne le trouve
  *               pas, et qui lui dit que nous reviendrons vers lui (publié dans le catalogue).
  */
@@ -26,7 +28,7 @@ export default async function handler(req, res) {
       if (error) throw error;
       // Chaque espace lit SES réglages (ceux des Pros sous « pro.<clé> ») et les réglages communs.
       const space = spaceOf(req);
-      const out = { space, rules: DEFAULT_RULES, compat: null, link: null, filters: null, missing: null, payments: null, transport: null, terms: null, updated: {}, seals: {} };
+      const out = { space, rules: DEFAULT_RULES, compat: null, link: null, filters: null, missing: null, payments: null, transport: null, terms: null, scenes: null, updated: {}, seals: {} };
       const wanted = new Map(['rules', 'compat', 'link', ...SPACE_SETTINGS[space]].map((k) => [settingKey(space, k), k]));
       for (const row of data) {
         const key = wanted.get(row.key);
@@ -48,7 +50,7 @@ export default async function handler(req, res) {
       const stored = settingKey(space, key);
       // Les filtres de l'accueil et le message des produits introuvables se règlent par toute
       // l'équipe, comme les rayons et les publications ; le reste est réservé aux responsables.
-      const admin = await requireAdmin(req, res, { owner: key !== 'filters' && key !== 'missing' && key !== 'terms' });
+      const admin = await requireAdmin(req, res, { owner: !['filters', 'missing', 'terms', 'scenes'].includes(key) });
       if (!admin) return;
       const now = new Date().toISOString();
 
@@ -110,6 +112,19 @@ export default async function handler(req, res) {
         // Images remplacées ou retirées : supprimées si plus rien ne les cite (celles gardées le sont).
         await removeUnusedPhotos(['tout', 'saison'].map((id) => old?.value?.[id]?.image_url));
         await log(admin, 'update', 'settings', stored, `Filtres de l’accueil${space === 'b2b' ? ' (Pros)' : ''} modifiés (nom ou photo)`);
+        return res.status(200).json({ key, value: data.value });
+      }
+
+      if (key === 'scenes') {
+        // Adresse du stockage telle que le stockage la donne (en ligne comme sur la tour locale).
+        const storage = supabase.storage.from('catalogue').getPublicUrl('scenes/').data.publicUrl;
+        const { errors, value: scenes } = validateScenes(value, space, storage);
+        if (Object.keys(errors).length > 0) return res.status(400).json({ error: Object.values(errors)[0], fields: errors });
+        const { data: old } = await supabase.from('settings').select('value').eq('key', stored).maybeSingle();
+        const data = await save({ key: stored, value: scenes });
+        // Photos remplacées ou retirées : supprimées si plus rien ne les cite.
+        await removeUnusedPhotos(sceneUrls(old?.value));
+        await log(admin, 'update', 'settings', stored, `Photos de l’application${space === 'b2b' ? ' (Pros)' : ''} modifiées`);
         return res.status(200).json({ key, value: data.value });
       }
 
