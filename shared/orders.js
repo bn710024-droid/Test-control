@@ -33,6 +33,45 @@ export const proStageFromStatus = (status) => BY_STATUS[status] ?? 'interet';
 /** Étape d'une demande professionnelle ; les demandes d'avant ce parcours la déduisent de leur statut. */
 export const proStageOf = (order) => (isProStage(order?.stage) ? order.stage : proStageFromStatus(order?.status));
 export const proStageLabel = (id) => PRO_STAGES.find((s) => s.id === id)?.label ?? '';
+
+/** Statuts d'une commande de particulier, et étapes d'une demande pro, dans l'ordre (sans l'annulation). */
+export const RETAIL_FLOW = ['attente', 'confirmee', 'preparation', 'expediee', 'livree'];
+export const PRO_FLOW = ['interet', 'contacte', 'discussion', 'contrat', 'preparation', 'livraison', 'livree'];
+
+/** Demande pro classée sans suite : l'étape où elle s'était arrêtée, celle où elle reprend. */
+export function reopenStageOf(order) {
+  const last = [...(Array.isArray(order?.history) ? order.history : [])].reverse().find((h) => isProStage(h.stage) && h.stage !== 'annulee');
+  return last?.stage ?? 'interet';
+}
+
+/** Commande de particulier annulée : elle reprend « confirmée » si le paiement est pointé, sinon « en attente ». */
+export const restoreStatusOf = (order) => (order?.paid_at ? 'confirmee' : 'attente');
+
+/**
+ * Passage d'une étape à une autre. Une commande avance d'une étape à la fois :
+ *  - `next` : l'étape suivante ;
+ *  - `back` : revenir d'UNE étape, pour rattraper un appui malheureux ;
+ *  - `cancel` : annuler (jamais une commande déjà livrée) ;
+ *  - `restore` : rétablir une commande annulée, à l'étape `restoreTo` ;
+ *  - `null` : passage refusé (sauter des étapes, revenir au début, repartir d'une livraison).
+ */
+export function moveOf(flow, from, to, restoreTo) {
+  if (from === to) return null;
+  if (to === 'annulee') return from === 'livree' ? null : 'cancel';
+  if (from === 'annulee') return to === restoreTo ? 'restore' : null;
+  const a = flow.indexOf(from);
+  const b = flow.indexOf(to);
+  if (a < 0 || b < 0) return null;
+  if (b === a + 1) return 'next';
+  if (b === a - 1) return 'back';
+  return null;
+}
+
+/** Passage possible pour cette commande (particulier ou pro), vers ce statut ou cette étape. */
+export function orderMoveOf(order, to) {
+  if (order?.type === 'pro') return moveOf(PRO_FLOW, proStageOf(order), to, reopenStageOf(order));
+  return moveOf(RETAIL_FLOW, order?.status, to, restoreStatusOf(order));
+}
 export const statusOfProStage = (id) => PRO_STAGES.find((s) => s.id === id)?.status ?? 'attente';
 
 function proNotice(ref, stage) {

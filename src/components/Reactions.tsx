@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { GhostButton } from './ui';
+import { GhostButton, Switch } from './ui';
+import { useToast } from '../contexts/ToastContext';
+import { useAuth } from '../contexts/AuthContext';
 import { api, messageOf } from '../lib/api';
 import { MONTHS, plural } from '../lib/format';
 import { cx } from '../lib/ui';
@@ -8,7 +10,7 @@ import { cx } from '../lib/ui';
 
 export type Stats = { views: number; likes: number; comments: number };
 type Kind = 'view' | 'like' | 'comment';
-type Item = { id: number; kind: Kind; who: string; name: string; type: 'particulier' | 'pro'; text: string; at: string };
+type Item = { id: number; kind: Kind; who: string; name: string; type: 'particulier' | 'pro'; text: string; at: string; shown?: boolean };
 type Detail = { stats: Stats; items: Item[] };
 
 const EMPTY: Stats = { views: 0, likes: 0, comments: 0 };
@@ -73,6 +75,23 @@ export function ReactionsPanel({ id, video, className }: { id: string; video?: b
     setShown(PAGE);
     load();
   }, [load]);
+
+  const { canEdit } = useAuth();
+  const toast = useToast();
+  const [busy, setBusy] = useState<number | null>(null);
+  /** Affiche un commentaire aux autres clients, ou le retire. */
+  const show = async (item: Item, shown: boolean) => {
+    setBusy(item.id);
+    try {
+      await api('/api/publications', { method: 'PUT', body: { id, comment: item.id, shown } });
+      setDetail((d) => d && { ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, shown } : i)) });
+      toast(shown ? 'Commentaire affiché aux clients' : 'Commentaire retiré de l’affichage');
+    } catch (err) {
+      toast(messageOf(err), { tone: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const stats = detail?.stats ?? EMPTY;
   const list = (detail?.items ?? []).filter((i) => filter === 'all' || i.kind === filter);
@@ -148,15 +167,16 @@ export function ReactionsPanel({ id, video, className }: { id: string; video?: b
                       {i.type === 'pro' && <span className="text-fg-faint"> · professionnel</span>} <span className="text-fg-dim">{did(i)}</span>
                     </span>
                     {i.kind === 'comment' && <span className="mt-1 block whitespace-pre-line break-words text-[14px] leading-5">« {i.text} »</span>}
-                    <span className="mt-0.5 block text-[12px] leading-4 text-fg-faint">{when(i.at)}</span>
+                    <span className="mt-0.5 block text-[12px] leading-4 text-fg-faint">{when(i.at)}{i.kind === 'comment' && ` · ${i.shown ? 'visible des clients' : 'vu par l’équipe seulement'}`}</span>
                   </span>
+                  {i.kind === 'comment' && canEdit && <Switch checked={!!i.shown} busy={busy === i.id} onChange={(v) => show(i, v)} label="Afficher ce commentaire aux clients" />}
                 </li>
               ))}
             </ul>
           )}
           {list.length > shown && <GhostButton className="mt-3 w-full" label={`Afficher la suite (${list.length - shown})`} onClick={() => setShown((n) => n + PAGE)} />}
           <p className="mt-3 text-[12.5px] leading-[18px] text-fg-faint">
-            Une vue compte une fois par compte. Un J’aime retiré ou un commentaire supprimé par le client disparaît d’ici. Les commentaires ne sont pas montrés aux autres clients.
+            Une vue compte une fois par compte. Un J’aime retiré ou un commentaire supprimé par le client disparaît d’ici. Un commentaire n’est montré aux autres clients, avec le prénom de son auteur, que si vous l’affichez.
           </p>
         </>
       ) : (
