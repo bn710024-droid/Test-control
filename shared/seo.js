@@ -12,6 +12,7 @@
  *  - une origine, un marché ou une page d'information seulement avec un texte écrit par l'équipe.
  * Rien n'est inventé : sans données réelles, pas de page.
  */
+import { localizeUnits, localizePayments } from './units-i18n.js';
 
 export const LANGS = ['fr', 'en', 'es', 'it', 'pt', 'ar', 'nl', 'de'];
 export const LANG_NAME = { fr: 'Français', en: 'English', es: 'Español', it: 'Italiano', pt: 'Português', ar: 'العربية', nl: 'Nederlands', de: 'Deutsch' };
@@ -639,7 +640,8 @@ export function localizeDocument(doc, translations, lang) {
   return {
     ...doc,
     // `teamName` : le nom français, que l'équipe reçoit avec les commandes.
-    products: (doc.products ?? []).map((p) => (tp[p.id]?.[lang] ? { ...p, ...tp[p.id][lang], teamName: p.name } : p)),
+    ...(doc.payments ? { payments: localizePayments(doc.payments, lang) } : null),
+    products: (doc.products ?? []).map((p) => localizeUnits(tp[p.id]?.[lang] ? { ...p, ...tp[p.id][lang], teamName: p.name } : p, lang)),
     categories: (doc.categories ?? []).map((c) => (tc[c.id]?.[lang] ? { ...c, label: tc[c.id][lang] } : c)),
     ...(doc.filters
       ? { filters: Object.fromEntries(Object.entries(doc.filters).map(([k, f]) => {

@@ -108,3 +108,19 @@ test('rayons et filtres : nom par défaut traduit, nom choisi par l’équipe ga
   assert.deepEqual(es.categories.map((c) => c.label), ['Frutas', 'Nos légumes', 'Naranjas y limones']);
   assert.deepEqual([es.filters.all.label, es.filters.season.label], ['Todo', 'Primeurs']);
 });
+test('unités : traduites pour le client, français gardé pour l’équipe ; inconnues inchangées', async () => {
+  const { localizeUnits, unitLabel } = await import('../shared/units-i18n.js');
+  const p = { retail: { noun: ['sachet', 'sachets'], unitLabel: 'le sachet de 200 g' }, formats: [{ label: 'Pot en verre', noun: ['pot', 'pots'] }, { label: 'Calebasse', noun: ['calebasse', 'calebasses'] }] };
+  const en = localizeUnits(p, 'en');
+  assert.deepEqual([en.retail.noun, en.retail.unitLabel, en.retail.teamNoun, en.retail.teamUnitLabel], [['bag', 'bags'], 'per bag (200 g)', ['sachet', 'sachets'], 'le sachet de 200 g']);
+  assert.deepEqual([en.formats[0].label, en.formats[0].noun, en.formats[0].teamLabel], ['Glass jar', ['jar', 'jars'], 'Pot en verre']);
+  assert.equal(en.formats[1], p.formats[1]);
+  assert.equal(localizeUnits(p, 'fr'), p);
+  assert.equal(unitLabel('la pièce', 'de'), 'pro Stück');
+  assert.equal(unitLabel('le kg', 'ar'), 'لكل كغ');
+});
+test('paiements : textes par défaut traduits, texte de l’équipe gardé', async () => {
+  const { localizePayments } = await import('../shared/units-i18n.js');
+  const out = localizePayments([{ id: 'carte', title: 'Carte bancaire', detail: 'Partout' }, { id: 'wave', title: 'Wave', detail: 'Notre numéro : 77…' }], 'de');
+  assert.deepEqual(out.map((p) => [p.title, p.detail]), [['Bankkarte', 'Überall'], ['Wave', 'Notre numéro : 77…']]);
+});
