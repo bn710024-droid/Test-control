@@ -16,10 +16,10 @@ import { INFO_PAGES, RULES, slugify, type PerLang, type PlanPage, type PlanRepor
  */
 type Plan = { site: { url: string; languages: SeoLang[] }; pages: PlanPage[]; report: PlanReport };
 type Tab = 'apercu' | 'produits' | 'rayons' | 'origines' | 'marches' | 'site';
-const ALL: SeoLang[] = ['fr', 'en', 'nl', 'ar'];
-const FOREIGN = ['en', 'nl', 'ar'] as const;
+const ALL: SeoLang[] = ['fr', 'en', 'es', 'it', 'pt', 'ar', 'nl', 'de'];
+const FOREIGN = ['en', 'es', 'it', 'pt', 'ar', 'nl', 'de'] as const;
 /** Noms des langues, en français, pour l'équipe. */
-const LANG_NAME: Record<SeoLang, string> = { fr: 'Français', en: 'Anglais', nl: 'Néerlandais', ar: 'Arabe' };
+const LANG_NAME: Record<SeoLang, string> = { fr: 'Français', en: 'Anglais', es: 'Espagnol', it: 'Italien', pt: 'Portugais', ar: 'Arabe', nl: 'Néerlandais', de: 'Allemand' };
 const EMPTY_SEO: Seo = { products: {}, categories: {}, origins: [], markets: [] };
 const EMPTY_SITE: SeoSite = { url: '', languages: [], organization: { name: '', phone: '', whatsapp: '', email: '', address: { street: '', city: '', country: 'SN' }, sameAs: [] }, verification: { google: '', bing: '' }, pages: {}, home: {} };
 

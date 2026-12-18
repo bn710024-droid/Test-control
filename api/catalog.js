@@ -13,7 +13,7 @@ import { withoutSoldOut } from './_boxes.js';
 import { publishedBox } from '../shared/box-form.js';
 import { announce, annonceNotice } from './_push.js';
 import { publishedScenes } from '../shared/scenes.js';
-import { buildSpacePlan, publicSite } from '../shared/seo.js';
+import { buildSpacePlan, publicSite, boutiqueTranslations, localizeDocument, withDefaultAisles } from '../shared/seo.js';
 
 /**
  * Catalogue publié — lecture publique, sans authentification.
@@ -171,7 +171,15 @@ export default async function handler(req, res) {
       if (space === 'b2c') appDoc.promotions = await livePromotions(appDoc, seals);
       // `pays` (site web) : le catalogue déjà calculé pour ce pays — prix, devise, emballages,
       // offres pro. L'application, elle, lit le document sans pays et calcule de son côté.
-      if (asked) return res.status(200).json(resolveDocument(appDoc, { space, country: asked, lang: req.query?.lang }));
+      // Traductions saisies dans la tour (Référencement) : le site reçoit le catalogue déjà dans sa
+      // langue ; l'application reçoit toutes les traductions et choisit elle-même.
+      const seoRow = settings.data.find((r) => r.key === settingKey(space, 'seo')) ?? null;
+      const translations = withDefaultAisles(boutiqueTranslations(seoRow && stateOf('settings', seoRow, seals) === 'ok' ? seoRow.value : null), appDoc);
+      if (asked) {
+        const lang = String(req.query?.lang ?? 'fr').toLowerCase();
+        return res.status(200).json(resolveDocument(localizeDocument(appDoc, translations, lang), { space, country: asked, lang }));
+      }
+      if (Object.keys(translations.products).length + Object.keys(translations.categories).length > 0) appDoc.translations = translations;
       return res.status(200).json(appDoc);
     }
     return res.status(200).json(doc);

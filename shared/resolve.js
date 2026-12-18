@@ -19,7 +19,7 @@ import { transportZoneIdOf } from './transport.js';
 import { SHOW_ALL_PRODUCTS } from './flags.js';
 import { promoInCountry } from './promotions.js';
 
-export const LANGS = ['fr', 'en', 'nl', 'ar'];
+export const LANGS = ['fr', 'en', 'es', 'it', 'pt', 'ar', 'nl', 'de'];
 export const langOf = (v) => (LANGS.includes(String(v ?? '').toLowerCase()) ? String(v).toLowerCase() : 'fr');
 
 function visibleIn(visibility, country, all) {

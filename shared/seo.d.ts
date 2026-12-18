@@ -1,8 +1,8 @@
-export type SeoLang = 'fr' | 'en' | 'nl' | 'ar';
+export type SeoLang = 'fr' | 'en' | 'es' | 'it' | 'pt' | 'ar' | 'nl' | 'de';
 export type PerLang = Partial<Record<SeoLang, string>>;
 export type ProductTranslation = { name: string; variety: string; origin: string; description: string };
-export type SeoProduct = { index?: 'non'; slug?: string; title?: PerLang; description?: PerLang; i18n?: Partial<Record<'en' | 'nl' | 'ar', ProductTranslation>> };
-export type SeoCategory = { index?: 'non'; label?: Partial<Record<'en' | 'nl' | 'ar', string>>; intro?: PerLang; title?: PerLang; description?: PerLang };
+export type SeoProduct = { index?: 'non'; slug?: string; title?: PerLang; description?: PerLang; i18n?: Partial<Record<Exclude<SeoLang, 'fr'>, ProductTranslation>> };
+export type SeoCategory = { index?: 'non'; label?: Partial<Record<Exclude<SeoLang, 'fr'>, string>>; intro?: PerLang; title?: PerLang; description?: PerLang };
 export type SeoOrigin = { slug: string; name: PerLang; match: string[]; intro: PerLang };
 export type SeoMarket = { country: string; name: PerLang; port: string; transit: PerLang; intro: PerLang };
 export type Seo = { products: Record<string, SeoProduct>; categories: Record<string, SeoCategory>; origins: SeoOrigin[]; markets: SeoMarket[] };

@@ -48,7 +48,7 @@ test('langue : publiée seulement si ouverte et traduite ; versions liées entre
   const tr = { products: { a: { i18n: { en: { name: 'Baobab powder', origin: 'Senegal', description: 'Baobab fruit pulp, dried and sifted: a creamy, tangy powder tasting of pear and lemon.' } } } } };
   assert.deepEqual(paths(plan([prod('a')], tr)), ['/', '/produit/a'], 'anglais fermé');
   const r = plan([prod('a')], tr, { languages: ['en', 'nl'] });
-  assert.deepEqual(paths(r), ['/', '/en', '/en/produit/a', '/produit/a']);
+  assert.deepEqual(paths(r), ['/', '/en', '/en/produit/a', '/nl', '/produit/a']);
   const en = r.pages.find((p) => p.path === '/en/produit/a');
   assert.deepEqual(en.alternates, { fr: '/produit/a', en: '/en/produit/a' });
   assert.equal(en.product.name, 'Baobab powder');
@@ -82,11 +82,29 @@ test('origine, marché et page d’information : seulement avec un texte de l’
   assert.ok(!paths(plan([], {}, { pages: { 'a-propos': { fr: { title: 'Qui', body: 'court' } } } })).includes('/a-propos'));
 });
 test('contrôle des réglages : rien d’invalide gardé', () => {
-  const { value } = validateSeo({ products: { 'Bad ID': {}, a: { index: 'non', slug: 'Mon Slug!', i18n: { en: { name: '  Baobab  ' } }, title: { de: 'x' } } } });
+  const { value } = validateSeo({ products: { 'Bad ID': {}, a: { index: 'non', slug: 'Mon Slug!', i18n: { en: { name: '  Baobab  ' } }, title: { xx: 'x' } } } });
   assert.deepEqual(value.products, { a: { index: 'non', slug: 'mon-slug', i18n: { en: { name: 'Baobab', variety: '', origin: '', description: '' } } } });
-  const s = validateSeoSite({ url: 'http://pas-https.com', languages: ['en', 'de', 'fr'], organization: { email: 'faux' } });
+  const s = validateSeoSite({ url: 'http://pas-https.com', languages: ['en', 'de', 'fr', 'xx'], organization: { email: 'faux' } });
   assert.ok(s.errors.url && s.errors['organization.email']);
-  assert.deepEqual(s.value.languages, ['en']);
+  assert.deepEqual(s.value.languages, ['en', 'de']);
   assert.deepEqual(enabledLangs({ languages: ['ar', 'en'] }), ['fr', 'en', 'ar']);
   assert.equal(publicSite(null).url, 'https://tropicaura-site.vercel.app');
+});
+test('boutique : produits et rayons traduits quand ils le sont, sinon le français', async () => {
+  const { boutiqueTranslations, localizeDocument } = await import('../shared/seo.js');
+  const tr = boutiqueTranslations({ products: { a: { i18n: { en: { name: 'Baobab powder', variety: '', origin: 'Senegal', description: '' } } } }, categories: { x: { label: { en: 'Processed' } } } });
+  assert.deepEqual(tr, { products: { a: { en: { name: 'Baobab powder', origin: 'Senegal' } } }, categories: { x: { en: 'Processed' } } });
+  const doc = { products: [{ id: 'a', name: 'Poudre de baobab', origin: 'Sénégal', description: 'Texte' }, { id: 'b', name: 'Bissap' }], categories: [{ id: 'x', label: 'Transformés' }] };
+  const en = localizeDocument(doc, tr, 'en');
+  assert.deepEqual([en.products[0].name, en.products[0].origin, en.products[0].description, en.products[1].name, en.categories[0].label], ['Baobab powder', 'Senegal', 'Texte', 'Bissap', 'Processed']);
+  assert.equal(en.products[0].teamName, 'Poudre de baobab');
+  assert.equal(localizeDocument(doc, tr, 'fr'), doc);
+});
+test('rayons et filtres : nom par défaut traduit, nom choisi par l’équipe gardé', async () => {
+  const { withDefaultAisles, localizeDocument } = await import('../shared/seo.js');
+  const doc = { products: [], categories: [{ id: 'fruits', label: 'Fruits' }, { id: 'legumes', label: 'Nos légumes' }, { id: 'agrumes', label: 'Agrumes' }], filters: { all: { label: 'Tout' }, season: { label: 'Primeurs' } } };
+  const tr = withDefaultAisles({ products: {}, categories: { agrumes: { es: 'Naranjas y limones' } } }, doc);
+  const es = localizeDocument(doc, tr, 'es');
+  assert.deepEqual(es.categories.map((c) => c.label), ['Frutas', 'Nos légumes', 'Naranjas y limones']);
+  assert.deepEqual([es.filters.all.label, es.filters.season.label], ['Todo', 'Primeurs']);
 });
