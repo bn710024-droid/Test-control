@@ -163,7 +163,8 @@ export default async function handler(req, res) {
         };
         const site = sealed('seosite');
         const proto = String(req.headers?.['x-forwarded-proto'] ?? '').split(',')[0] || (String(req.headers?.host ?? '').startsWith('localhost') ? 'http' : 'https');
-        const { pages, report } = buildSpacePlan(appDoc, sealed('seo'), site, `${proto}://${req.headers?.host}`, space);
+        const stampOf = Object.fromEntries(okProducts.filter((p) => p.updated_at).map((p) => [p.id, new Date(p.updated_at).toISOString()]));
+        const { pages, report } = buildSpacePlan(appDoc, sealed('seo'), site, `${proto}://${req.headers?.host}`, space, stampOf);
         res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=300');
         return res.status(200).json({ schema: 1, space, updatedAt: appDoc.updatedAt, site: publicSite(site), pages, ...(String(req.query?.rapport ?? '') === '1' ? { report } : null) });
       }

@@ -22,6 +22,7 @@ export const SPACES = ['b2c', 'b2b'];
 export const RULES = {
   descriptionMin: 60,
   categoryMin: 3,
+  seasonsMin: 3,
   originMin: 3,
   originTextMin: 200,
   marketTextMin: 300,
@@ -68,7 +69,7 @@ const num = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : n
 export function pathOf(lang, space, kind, slug) {
   const base = `${PREFIX[lang] ?? ''}${space === 'b2b' ? '/pro' : ''}`;
   if (kind === 'home') return base || '/';
-  const seg = { product: 'produit', category: 'rayon', origin: 'origine', market: 'marche', campaigns: 'campagnes', page: '' }[kind];
+  const seg = { product: 'produit', category: 'rayon', origin: 'origine', market: 'marche', campaigns: 'campagnes', seasons: 'saisons', page: '' }[kind];
   return `${base}${seg ? `/${seg}` : ''}${slug ? `/${slug}` : ''}`;
 }
 
@@ -86,6 +87,8 @@ const T = {
     categoryProDesc: (c, n) => `${c.label} en gros : ${n} produits à l’export, prix EXW et FOB, avion ou bateau.`,
     origin: (o) => `Produits d’origine ${o.name} | Tropicaura`,
     market: (m) => `Exporter vers ${m.name} : fruits et légumes en gros | Tropicaura`,
+    seasons: 'Calendrier des saisons au Sénégal | Tropicaura',
+    seasonsDesc: 'Mois par mois, la saison de chaque produit du Sénégal et d’Afrique vendu chez Tropicaura.',
     campaigns: 'Calendrier des campagnes de récolte — export | Tropicaura',
     campaignsDesc: 'Dates des campagnes de récolte, variétés et disponibilités pour les grossistes et importateurs.',
     home: 'Tropicaura — fruits, légumes, produits séchés et transformés du Sénégal',
@@ -105,6 +108,8 @@ const T = {
     categoryProDesc: (c, n) => `Wholesale ${c.label}: ${n} export products, EXW and FOB prices, air or sea freight.`,
     origin: (o) => `Products from ${o.name} | Tropicaura`,
     market: (m) => `Exporting to ${m.name}: wholesale fruit and vegetables | Tropicaura`,
+    seasons: 'What is in season in Senegal, month by month | Tropicaura',
+    seasonsDesc: 'Month by month, the season of every product from Senegal and Africa sold at Tropicaura.',
     campaigns: 'Harvest season calendar — export | Tropicaura',
     campaignsDesc: 'Harvest season dates, varieties and availability for wholesalers and importers.',
     home: 'Tropicaura — fresh, dried and processed products from Senegal',
@@ -124,6 +129,8 @@ const T = {
     categoryProDesc: (c, n) => `${c.label} in het groot: ${n} exportproducten, EXW- en FOB-prijzen, per vliegtuig of schip.`,
     origin: (o) => `Producten uit ${o.name} | Tropicaura`,
     market: (m) => `Export naar ${m.name}: groente en fruit in het groot | Tropicaura`,
+    seasons: 'Seizoenskalender van Senegal | Tropicaura',
+    seasonsDesc: 'Maand voor maand het seizoen van elk product uit Senegal en Afrika bij Tropicaura.',
     campaigns: 'Oogstkalender — export | Tropicaura',
     campaignsDesc: 'Oogstdata, rassen en beschikbaarheid voor groothandels en importeurs.',
     home: 'Tropicaura — verse, gedroogde en bewerkte producten uit Senegal',
@@ -143,6 +150,8 @@ const T = {
     categoryProDesc: (c, n) => `${c.label} بالجملة: ${n} منتجات للتصدير، أسعار EXW وFOB، شحن جوي أو بحري.`,
     origin: (o) => `منتجات من ${o.name} | Tropicaura`,
     market: (m) => `التصدير إلى ${m.name}: فواكه وخضروات بالجملة | Tropicaura`,
+    seasons: 'تقويم المواسم في السنغال | Tropicaura',
+    seasonsDesc: 'موسم كل منتج من السنغال وإفريقيا متوفر لدى تروبيكورا، شهرًا بشهر.',
     campaigns: 'تقويم مواسم الحصاد — التصدير | Tropicaura',
     campaignsDesc: 'مواعيد مواسم الحصاد والأصناف والتوفر لتجار الجملة والمستوردين.',
     home: 'Tropicaura — منتجات طازجة ومجففة ومصنعة من السنغال',
@@ -162,6 +171,8 @@ const T = {
     categoryProDesc: (c, n) => `${c.label} al por mayor: ${n} productos de exportación, precios EXW y FOB, avión o barco.`,
     origin: (o) => `Productos de ${o.name} | Tropicaura`,
     market: (m) => `Exportar a ${m.name}: frutas y verduras al por mayor | Tropicaura`,
+    seasons: 'Calendario de temporadas en Senegal | Tropicaura',
+    seasonsDesc: 'Mes a mes, la temporada de cada producto de Senegal y de África que vende Tropicaura.',
     campaigns: 'Calendario de campañas de cosecha — exportación | Tropicaura',
     campaignsDesc: 'Fechas de las campañas de cosecha, variedades y disponibilidad para mayoristas e importadores.',
     home: 'Tropicaura — productos frescos, secos y transformados de Senegal',
@@ -181,6 +192,8 @@ const T = {
     categoryProDesc: (c, n) => `${c.label} all’ingrosso: ${n} prodotti da esportazione, prezzi EXW e FOB, aereo o nave.`,
     origin: (o) => `Prodotti da ${o.name} | Tropicaura`,
     market: (m) => `Esportare verso ${m.name}: frutta e verdura all’ingrosso | Tropicaura`,
+    seasons: 'Calendario delle stagioni in Senegal | Tropicaura',
+    seasonsDesc: 'Mese per mese, la stagione di ogni prodotto del Senegal e dell’Africa venduto da Tropicaura.',
     campaigns: 'Calendario delle campagne di raccolta — esportazione | Tropicaura',
     campaignsDesc: 'Date delle campagne di raccolta, varietà e disponibilità per grossisti e importatori.',
     home: 'Tropicaura — prodotti freschi, essiccati e trasformati dal Senegal',
@@ -200,6 +213,8 @@ const T = {
     categoryProDesc: (c, n) => `${c.label} por grosso: ${n} produtos de exportação, preços EXW e FOB, avião ou navio.`,
     origin: (o) => `Produtos de ${o.name} | Tropicaura`,
     market: (m) => `Exportar para ${m.name}: frutas e legumes por grosso | Tropicaura`,
+    seasons: 'Calendário das épocas no Senegal | Tropicaura',
+    seasonsDesc: 'Mês a mês, a época de cada produto do Senegal e de África vendido na Tropicaura.',
     campaigns: 'Calendário das campanhas de colheita — exportação | Tropicaura',
     campaignsDesc: 'Datas das campanhas de colheita, variedades e disponibilidade para grossistas e importadores.',
     home: 'Tropicaura — produtos frescos, secos e transformados do Senegal',
@@ -219,6 +234,8 @@ const T = {
     categoryProDesc: (c, n) => `${c.label} im Großhandel: ${n} Exportprodukte, EXW- und FOB-Preise, Luft- oder Seefracht.`,
     origin: (o) => `Produkte aus ${o.name} | Tropicaura`,
     market: (m) => `Export nach ${m.name}: Obst und Gemüse im Großhandel | Tropicaura`,
+    seasons: 'Saisonkalender für Senegal | Tropicaura',
+    seasonsDesc: 'Monat für Monat die Saison jedes Produkts aus Senegal und Afrika bei Tropicaura.',
     campaigns: 'Erntekalender — Export | Tropicaura',
     campaignsDesc: 'Erntezeiten, Sorten und Verfügbarkeit für Großhändler und Importeure.',
     home: 'Tropicaura — frische, getrocknete und verarbeitete Produkte aus dem Senegal',
@@ -343,7 +360,7 @@ function override(entry, kind, lang) {
  * de la tour (photos embarquées). Renvoie `{ pages, report }` : les pages publiées, et pour la tour
  * la raison de chaque page non publiée.
  */
-export function buildSpacePlan(doc, seo, site, assetBase, space) {
+export function buildSpacePlan(doc, seo, site, assetBase, space, stamps = {}) {
   const langs = enabledLangs(site);
   const entries = seo?.products ?? {};
   const products = (doc?.products ?? []).filter((p) => p && p.id);
@@ -549,6 +566,16 @@ export function buildSpacePlan(doc, seo, site, assetBase, space) {
     }
   }
 
+  // Calendrier des saisons (particuliers) : une page, dès que trois produits publiés ont une vraie saison.
+  if (space === 'b2c') {
+    const seasonal = (lang) => cards(published[lang], lang).filter((c) => c.months.length > 0 && c.months.length < 12);
+    const langsOk = langs.filter((lang) => seasonal(lang).length >= RULES.seasonsMin);
+    const alts = altOf('seasons', Object.fromEntries(langsOk.map((l) => [l, null])));
+    for (const lang of langsOk) {
+      pages.push({ type: 'seasons', space, lang, path: alts[lang], alternates: alts, title: t(lang).seasons, description: t(lang).seasonsDesc, products: seasonal(lang), nav: nav(lang) });
+    }
+  }
+
   // Calendrier des campagnes (pros) : une page, dès que deux produits publiés ont des dates.
   if (space === 'b2b') {
     const dated = (lang) => cards(published[lang], lang).filter((c) => c.pro.campaign.start && c.pro.campaign.end);
@@ -570,7 +597,13 @@ export function buildSpacePlan(doc, seo, site, assetBase, space) {
     }
   }
 
-  return { pages, report };
+  // Dernière modification réelle (plan du site) : la fiche elle-même, ou la plus récente des fiches montrées.
+  const latest = (ids) => ids.map((id) => stamps[id]).filter(Boolean).sort().at(-1) ?? null;
+  const dated = pages.map((p) => {
+    const updatedAt = latest(p.product ? [p.product.id] : (p.products ?? []).map((c) => c.id));
+    return updatedAt ? { ...p, updatedAt } : p;
+  });
+  return { pages: dated, report };
 }
 
 /**

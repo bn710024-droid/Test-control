@@ -33,10 +33,22 @@ test('rien de publié : seulement l’accueil en français', () => {
   const r = plan([prod('a', { demo: true })]);
   assert.deepEqual(paths(r), ['/']);
 });
+test('saisons : trois produits avec une vraie saison ; toute l’année ne compte pas', () => {
+  const all = Array.from({ length: 12 }, (_, i) => i + 1);
+  assert.ok(!paths(plan([prod('a'), prod('b'), prod('c', { months: all })])).includes('/saisons'));
+  const r = plan([prod('a'), prod('b'), prod('c')]);
+  assert.equal(r.pages.find((p) => p.path === '/saisons').products.length, 3);
+});
+test('plan du site : date réelle de chaque fiche, la plus récente pour une liste', () => {
+  const r = buildSpacePlan(doc([prod('a'), prod('b')]), {}, {}, 'https://tour.test', 'b2c', { a: '2026-01-02T00:00:00.000Z', b: '2026-03-04T00:00:00.000Z' });
+  assert.equal(r.pages.find((p) => p.path === '/produit/a').updatedAt, '2026-01-02T00:00:00.000Z');
+  assert.equal(r.pages.find((p) => p.path === '/').updatedAt, '2026-03-04T00:00:00.000Z');
+  assert.ok(!('updatedAt' in plan([prod('a')]).pages[0]));
+});
 test('produit complet publié ; rayon publié à partir de 3 produits', () => {
   assert.deepEqual(paths(plan([prod('a'), prod('b')])), ['/', '/produit/a', '/produit/b']);
   const r = plan([prod('a'), prod('b'), prod('c')]);
-  assert.deepEqual(paths(r), ['/', '/produit/a', '/produit/b', '/produit/c', '/rayon/transformes']);
+  assert.deepEqual(paths(r), ['/', '/produit/a', '/produit/b', '/produit/c', '/rayon/transformes', '/saisons']);
   const page = r.pages.find((p) => p.path === '/produit/a');
   assert.equal(page.title, 'Produit a — origine Sénégal | Tropicaura');
   assert.deepEqual(page.product.formats[0].prices, { XOF: 2500, USD: 4.5 });

@@ -20,7 +20,12 @@ export const SCENE_PAGES = {
     { id: 'historique', label: 'Historique des commandes', phone: false, desktop: true },
   ],
   b2b: [
+    { id: 'marche', label: 'Marché', phone: true, desktop: true },
+    { id: 'favoris', label: 'Favoris', phone: true, desktop: true },
     { id: 'panier', label: 'Mes demandes', phone: true, desktop: true },
+    { id: 'profil', label: 'Profil', phone: true, desktop: true },
+    { id: 'notifications', label: 'Notifications', phone: true, desktop: false },
+    { id: 'historique', label: 'Historique des demandes', phone: false, desktop: true },
     { id: 'suivi', label: 'Suivi des demandes', phone: false, desktop: true },
   ],
 };
