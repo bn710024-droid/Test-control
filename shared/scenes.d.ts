@@ -1,0 +1,11 @@
+export const NO_PHOTO: 'aucune';
+export type SceneDevice = 'phone' | 'desktop';
+export type ScenePage = { id: string; label: string; phone: boolean; desktop: boolean };
+export type SceneStep = { id: string; label: string };
+export type ScenePhotos = Partial<Record<SceneDevice, string>>;
+export type Scenes = { pages: Record<string, ScenePhotos>; steps: Record<string, ScenePhotos> };
+export const SCENE_PAGES: Record<'b2c' | 'b2b', ScenePage[]>;
+export const SCENE_STEPS: SceneStep[];
+export function validateScenes(raw: unknown, space: 'b2c' | 'b2b', storage: string): { errors: Record<string, string>; value: Scenes };
+export function publishedScenes(value: unknown): Scenes | null;
+export function sceneUrls(value: unknown): string[];

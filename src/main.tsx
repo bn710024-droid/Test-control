@@ -5,6 +5,14 @@ import App from './App.tsx';
 import supabase from './lib/supabase';
 import { handleGoogleRedirect } from './lib/googleAuth';
 
+// Restes d'un ancien outil de prototypage (retiré le 13/12/2026) : il enregistrait l'écran dans ce navigateur.
+try {
+  sessionStorage.removeItem('__arena_rec');
+  localStorage.removeItem('arena_vid');
+} catch {
+  // Stockage refusé (navigation privée) : il n'y a rien à effacer.
+}
+
 // Retour d'une connexion (Google ou lien reçu par e-mail) : la session arrive dans le fragment
 // d'adresse. On laisse supabase-js la lire AVANT de démarrer la navigation, qui utilise elle
 // aussi le fragment.

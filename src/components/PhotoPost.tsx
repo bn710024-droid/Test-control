@@ -17,7 +17,7 @@ import { ReactionsPanel, type Stats } from './Reactions';
 
 export type Audience = 'tous' | 'particulier' | 'pro';
 /** Ce qui se passe quand le client touche la publication. */
-export type LinkMode = 'none' | 'button' | 'tap';
+export type LinkMode = 'none' | 'button' | 'tap' | 'box';
 export type PhotoImage = { url: string; width: number; height: number };
 export type PhotosData = {
   images: PhotoImage[];
@@ -29,7 +29,7 @@ export type PhotosData = {
 export type PhotosPub = { id: string; kind: 'photos'; data: PhotosData; published: boolean; sort_order: number; created_at?: string; updated_at: string; stats?: Stats; _seal?: 'ok' | 'missing' | 'invalid' };
 
 export const MAX_PHOTOS = 10;
-export const DEFAULT_BUTTON = 'Voir le produit';
+export const DEFAULT_BUTTON = 'Découvrir';
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_SOURCE = 25 * 1024 * 1024;
 
@@ -93,13 +93,16 @@ export async function sendPhoto(blob: Blob) {
 // ───────────── Annonces : ce que fait un toucher — rien, un bouton, ou l'image elle-même
 
 const LINK_CHOICES: { value: LinkMode; title: string; detail: string }[] = [
-  { value: 'none', title: 'Rien : l’image seule', detail: 'Aucun bouton, aucun lien. L’image se suffit à elle-même.' },
+  { value: 'none', title: 'Rien', detail: 'Aucun bouton, aucun lien : juste la photo et votre texte.' },
   { value: 'button', title: 'Un bouton vers un produit', detail: 'Un bouton s’affiche ; il ouvre la fiche du produit choisi.' },
   { value: 'tap', title: 'Toucher l’image ouvre le produit', detail: 'Pas de bouton : toucher l’image mène directement à la fiche du produit.' },
+  { value: 'box', title: 'Une box à commander', detail: 'Le bouton ouvre la page de la box : ses produits, leurs quantités, son prix et « Commander ».' },
 ];
 
-export function LinkPicker({ link, productId, buttonLabel, onChange, products, errors, disabled }: {
+export function LinkPicker({ link, productId, buttonLabel, onChange, products, errors, disabled, withBox }: {
   link: LinkMode;
+  /** Les box se vendent aux particuliers seulement. */
+  withBox?: boolean;
   productId: string;
   buttonLabel: string;
   onChange: (patch: { link?: LinkMode; product_id?: string; button_label?: string }) => void;
@@ -111,7 +114,7 @@ export function LinkPicker({ link, productId, buttonLabel, onChange, products, e
   return (
     <div>
       <div className="flex flex-col gap-2" role="radiogroup" aria-label="Quand le client touche l’image">
-        {LINK_CHOICES.map((c) => {
+        {LINK_CHOICES.filter((c) => c.value !== 'box' || withBox).map((c) => {
           const on = link === c.value;
           return (
             <button
@@ -132,7 +135,7 @@ export function LinkPicker({ link, productId, buttonLabel, onChange, products, e
           );
         })}
       </div>
-      {link !== 'none' && (
+      {link !== 'none' && link !== 'box' && (
         <>
           <p className="mb-1 mt-4 text-[13px] font-semibold text-fg-dim">Produit ouvert</p>
           <div className="no-scrollbar -mx-[18px] flex gap-1 overflow-x-auto px-3 pb-1" role="radiogroup" aria-label="Produit ouvert">
@@ -147,7 +150,7 @@ export function LinkPicker({ link, productId, buttonLabel, onChange, products, e
           )}
         </>
       )}
-      {link === 'button' && (
+      {(link === 'button' || link === 'box') && (
         <Field
           label="Texte du bouton"
           optional
@@ -393,7 +396,7 @@ export function PhotoSheet({ target, onClose, onSaved }: {
   const caption =
     shots.length === 0
       ? 'Ajoutez vos photos : le client les fait défiler de côté, la description reste dessous.'
-      : 'Dans l’application : Favoris › Publications › Photos. Le client peut aimer et commenter ; rien ne mène à un produit.';
+      : 'L’application n’affiche pas encore les publications photo : l’écran reste à ajouter. Rien n’y mènera à un produit.';
   const tile = 'press relative aspect-square overflow-hidden rounded-2xl border-2';
 
   return (

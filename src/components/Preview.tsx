@@ -4,9 +4,11 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useData, type Product } from '../contexts/DataContext';
 import { Backdrop } from './Shell';
 import { CategoryRound, ProductArt, SeasonStrip } from './catalog';
+import { HeroPoster, type Poster } from './HeroPoster';
 import { Segmented } from './ui';
-import { MONTHS, currentMonth, euro, isAllYear, isInSeason, nextSeasonStart } from '../lib/format';
+import { MONTHS, amount, currentMonth, euro, isAllYear, isInSeason, nextSeasonStart } from '../lib/format';
 import { cx, glow } from '../lib/ui';
+import { currencyOf, packPriceIn, packsFor } from '../../shared/zones.js';
 import { countryName, packContent, packCountryRules, packFor, packRange, packRuleText, packTotal, zoneAllows, zoneLabel, type PackAudience, type Packaging, type Zone } from '../../shared/catalog.js';
 
 // ───────────── Atelier : une configuration prend tout l'écran, l'aperçu client à côté
@@ -149,90 +151,7 @@ function Bag({ className }: { className?: string }) {
 
 // ───────────── Accueil de l'application : bandeau d'annonces (ou rien), rayons, « En ce moment »
 
-export type Slide = {
-  key: string;
-  product: Product | null;
-  accent: string;
-  body: string;
-  /** Image de l'équipe à la place du modèle. Chaîne vide : image pas encore choisie. */
-  image?: string | null;
-  link?: 'none' | 'button' | 'tap';
-  buttonLabel?: string;
-};
-
-/**
- * Annonce faite d'une image de l'équipe : l'image occupe tout le bandeau. Le texte et le bouton
- * sont facultatifs — sans eux, il ne reste que l'image.
- */
-export function ImageBanner({ image, body, link, buttonLabel, large }: { image: string; body: string; link: 'none' | 'button' | 'tap'; buttonLabel?: string; large?: boolean }) {
-  return (
-    <>
-      {image ? (
-        <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover" />
-      ) : (
-        <span className="absolute inset-3 grid place-items-center rounded-[18px] border border-dashed border-line-strong px-5 text-center text-[11.5px] font-bold uppercase leading-[17px] tracking-[0.08em] text-fg-faint">Votre image s’affiche ici</span>
-      )}
-      {(body || link === 'button') && <span aria-hidden className="absolute inset-x-0 bottom-0 h-[68%] bg-gradient-to-t from-black/85 via-black/45 to-transparent" />}
-      <div className={cx('absolute inset-x-0 bottom-0 flex flex-col items-start', large ? 'gap-2.5 p-5' : 'gap-2 p-4 pb-5')}>
-        {body && <span className={cx('line-clamp-2 max-w-[88%] font-semibold text-fg', large ? 'text-[14px] leading-5' : 'text-[11.5px] leading-[16px]')}>{body}</span>}
-        {link === 'button' && (
-          <span className={cx('flex w-fit max-w-full items-center gap-1.5 rounded-full border border-line-strong bg-black/50 font-bold backdrop-blur-sm', large ? 'min-h-10 pl-[15px] pr-3 text-[13.5px]' : 'h-8 pl-3 pr-2.5 text-[11.5px]')} data-apercu="bouton-annonce">
-            <span className="truncate">{buttonLabel?.trim() || 'Voir le produit'}</span>
-            <span className="text-leaf">›</span>
-          </span>
-        )}
-      </div>
-    </>
-  );
-}
-
-function PhoneHero({ slide, count, index, onIndex }: { slide: Slide; count: number; index: number; onIndex: (i: number) => void }) {
-  const p = slide.product;
-  const months = p?.months ?? [];
-  const kicker = !p ? 'Produit à choisir' : months.length === 0 ? 'Saison à renseigner' : isInSeason(months) ? 'Campagne en cours' : `Campagne à venir · dès ${MONTHS[nextSeasonStart(months) - 1]}`;
-  const name = p?.name ?? 'Produit';
-  const article = /^[aeiouyéèêh]/i.test(name) ? 'l’' : name.endsWith('e') ? 'la ' : 'le ';
-  const dots = count > 1 && (
-    <span className="absolute inset-x-0 bottom-2 flex justify-center gap-1">
-          {Array.from({ length: count }, (_, i) => (
-            <button key={i} type="button" onClick={() => onIndex(i)} aria-label={`Annonce ${i + 1} sur ${count}`} className="grid h-6 w-6 place-items-center">
-              <span className={cx('h-[5px] rounded-full transition-all duration-300', i === index ? 'w-4 bg-leaf' : 'w-[5px] bg-white/30')} />
-            </button>
-          ))}
-        </span>
-  );
-  if (slide.image !== null && slide.image !== undefined) {
-    return (
-      <div className="card-lit relative mx-4 h-[196px] overflow-hidden !rounded-[26px]" data-apercu="bandeau">
-        <ImageBanner image={slide.image} body={slide.body} link={slide.link ?? 'button'} buttonLabel={slide.buttonLabel} />
-        {dots}
-      </div>
-    );
-  }
-  return (
-    <div className="card-lit relative mx-4 h-[196px] overflow-hidden !rounded-[26px]" data-apercu="bandeau">
-      <span aria-hidden className="absolute -right-10 -top-6 h-[230px] w-[240px]" style={{ backgroundImage: glow(p?.tint ?? '#7AAA2C', 0.5) }} />
-      {p && (
-        <span aria-hidden className="float absolute -right-2 bottom-4">
-          <ProductArt product={p} size={132} variant="full" halo={0} />
-        </span>
-      )}
-      <div className="relative flex h-full max-w-[62%] flex-col justify-center pl-4">
-        <span className="truncate text-[9.5px] font-extrabold uppercase leading-[13px] tracking-[0.13em] text-leaf">{kicker}</span>
-        <span className="mt-1.5 block font-display text-[23px] font-semibold leading-[27px]">
-          <span className="block truncate">{name}</span>
-          <span className="block truncate font-light italic text-[#DDD9C9]">{slide.accent || '\u00A0'}</span>
-        </span>
-        <span className="mt-1.5 line-clamp-2 text-[11.5px] leading-[16px] text-fg-dim">{slide.body || 'Texte de l’annonce'}</span>
-        <span className="mt-2.5 flex h-8 w-fit max-w-full items-center gap-1.5 rounded-full border border-line-strong bg-white/[0.07] pl-3 pr-2.5 text-[11.5px] font-bold">
-          <span className="truncate">Voir {article}{name.toLowerCase()}</span>
-          <span className="text-leaf">›</span>
-        </span>
-      </div>
-      {dots}
-    </div>
-  );
-}
+export type Slide = { key: string; poster: Poster };
 
 /**
  * L'accueil tel que le client le voit. Sans annonce en cours, le bandeau n'existe pas : les
@@ -261,23 +180,35 @@ export function HomePreview({ slides, focus }: { slides: Slide[]; focus?: string
 
   return (
     <div>
-      <div className="flex items-center gap-2 px-4">
-        <span className="grid h-10 w-[68px] shrink-0 place-items-center rounded-[14px] border border-dashed border-line-strong text-[9px] font-bold tracking-[0.18em] text-fg-faint">LOGO</span>
-        <span className="flex h-10 min-w-0 flex-1 items-center rounded-full border border-line bg-surface px-3.5 text-[12.5px] text-fg-faint">
-          <span className="truncate">Mangue, melon…</span>
-        </span>
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line bg-surface">
-          <Bag />
-        </span>
-      </div>
-
-      <AnimatePresence initial={false} mode="popLayout">
-        {slide && (
-          <motion.div key="bandeau" className="pt-3.5" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.28 }}>
-            <PhoneHero slide={slide} count={count} index={Math.min(index, count - 1)} onIndex={setIndex} />
-          </motion.div>
+      {/* Le haut de l'accueil : l'annonce bord à bord, ou le décor du Marché s'il n'y en a pas. */}
+      <div className="relative -mt-8 h-[430px]">
+        {slide ? (
+          <HeroPoster poster={slide.poster} className="h-full" />
+        ) : (
+          <div className="h-full overflow-hidden [mask-image:linear-gradient(#000_55%,transparent)]">
+            <img src="/decor/marche.webp" alt="" className="h-full w-full object-cover" />
+          </div>
         )}
-      </AnimatePresence>
+        <div className="absolute inset-x-0 top-7 z-[2] flex items-center gap-2 px-4">
+          <span className="flex-1 font-label text-[17px] font-black tracking-[0.08em]">TROPICAURA</span>
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-black/45">
+            <span aria-hidden className="h-3 w-3 rounded-full border-2 border-current" />
+          </span>
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-black/45">
+            <Bag />
+          </span>
+        </div>
+        {!slide && <span className="absolute bottom-16 left-4 font-label text-[34px] font-black">LE MARCHÉ</span>}
+        {count > 1 && (
+          <span className="absolute inset-x-0 bottom-0 z-[2] flex justify-center">
+            {slides.map((x, i) => (
+              <button key={x.key} type="button" onClick={() => setIndex(i)} aria-label={`Annonce ${i + 1} sur ${count}`} className="grid h-6 place-items-center px-1">
+                <span className={cx('h-[4px] rounded-full transition-all duration-300', i === Math.min(index, count - 1) ? 'w-6 bg-leaf' : 'w-3 bg-white/30')} />
+              </button>
+            ))}
+          </span>
+        )}
+      </div>
 
       <div className="no-scrollbar mt-4 flex gap-0.5 overflow-x-auto px-2.5">
         <CategoryRound src="/categories/tout.webp" ratio={1.018} label="Tout" active scale={0.86} />
@@ -376,6 +307,8 @@ export type PreviewProduct = {
   /** Règle de quantité de la vente au détail (le prix global), ou null : non vendu aux particuliers. */
   retail?: { unit: 'kg' | 'unit'; step: number; min: number | null; max: number | null; noun: [string, string] } | null;
   packs: Packaging[];
+  /** Particuliers : 'emballe' (vendu par ses emballages, prix par zone) ou 'frais'. */
+  kind?: 'emballe' | 'frais';
   /** Pays où le produit s'affiche. */
   zone?: Zone;
 };
@@ -405,10 +338,15 @@ export function ProductPreview({ product: raw, focusPack }: { product: PreviewPr
       ...raw.packs.flatMap((k) => packCountryRules(k).flatMap((g) => g.countries)),
     ]),
   ];
-  const here = priced.includes(from) ? from : '';
-  const own = here && audience === 'particuliers' ? (raw.countryPrices ?? []).find((g) => g.countries.includes(here)) : undefined;
+  // Produit emballé : vu depuis l'un de ces pays, dans sa devise, sur l'emballage par défaut de ce pays.
+  const packed = raw.kind === 'emballe' && audience === 'particuliers';
+  const views = [...new Set(['SN', 'CI', 'FR', 'US', 'MA', ...raw.packs.flatMap((k) => (k.countryPrices ?? []).flatMap((g) => g.countries))])];
+  const here = packed ? (views.includes(from) ? from : 'SN') : priced.includes(from) ? from : '';
+  const own = here && !packed && audience === 'particuliers' ? (raw.countryPrices ?? []).find((g) => g.countries.includes(here)) : undefined;
   // Vu de ce pays : son prix, et seuls les emballages qui y sont proposés, chacun à son prix dans ce pays.
-  const p = { ...raw, price: own ? own.price : raw.price, packs: raw.packs.flatMap((k) => packFor(k, here) ?? []) };
+  const p = packed
+    ? { ...raw, price: null, retail: null, packs: packsFor(raw.packs, here).map((k) => ({ ...k, price: packPriceIn(k, here), currency: currencyOf(here) as Packaging['currency'] })) }
+    : { ...raw, price: own ? own.price : raw.price, packs: raw.packs.flatMap((k) => packFor(k, here) ?? []) };
   // Afficher le produit dans un pays est un autre réglage : s'il ne l'est pas, ce client ne voit pas la fiche.
   const notShownHere = !!here && !!raw.zone && !zoneAllows(raw.zone, here);
   const packs = p.packs.filter((k) => forAudience(k, audience));
@@ -416,7 +354,7 @@ export function ProductPreview({ product: raw, focusPack }: { product: PreviewPr
   useEffect(() => {
     if (focusPack) setPicked(focusPack);
   }, [focusPack]);
-  const chosen = packs.find((k) => k.id === picked) ?? null;
+  const chosen = packs.find((k) => k.id === picked) ?? (packed ? (packs[0] ?? null) : null);
   const retail = audience === 'particuliers' ? (p.retail ?? null) : null;
 
   // Nombre d'emballages choisi dans l'aperçu : toujours ramené dans la règle de l'emballage.
@@ -453,12 +391,12 @@ export function ProductPreview({ product: raw, focusPack }: { product: PreviewPr
 
   const hiddenCount = raw.packs.length - packs.length;
   const base = audience === 'pros' ? 'Prix selon l’offre' : p.price !== null ? euro(p.price) : 'Prix à confirmer';
-  const priceText = chosen ? (chosen.price !== null ? euro(chosen.price) : 'Prix à confirmer') : base;
+  const priceText = chosen ? (chosen.price !== null ? amount(chosen.price, chosen.currency) : 'Prix à confirmer') : base;
   const priceUnit = chosen ? (chosen.price !== null ? `· ${chosen.label || 'l’emballage'}` : '') : audience === 'pros' || p.price === null ? '' : p.unit;
   const allYear = isAllYear(p.months);
   const inSeason = isInSeason(p.months);
   const seasonStatus = p.months.length === 0 ? 'Saison à renseigner' : allYear ? 'Disponible toute l’année' : inSeason ? 'En pleine saison' : `Retour en ${MONTHS[nextSeasonStart(p.months) - 1]}`;
-  const totalText = total !== null ? euro(total) : 'À confirmer';
+  const totalText = total !== null ? amount(total, chosen?.currency) : 'À confirmer';
   // Comme dans l'application, le total rétrécit quand il s'allonge : il n'est jamais coupé.
   const totalSize = totalText.length <= 7 ? 'text-[17px] max-[380px]:text-[15px]' : totalText.length <= 9 ? 'text-[15px] max-[380px]:text-[13px]' : 'text-[13px] max-[380px]:text-[11.5px]';
   const sheet = useRef<HTMLDivElement>(null);
@@ -473,7 +411,7 @@ export function ProductPreview({ product: raw, focusPack }: { product: PreviewPr
   const glass = 'grid h-10 w-10 place-items-center rounded-full border border-line bg-white/[0.09] backdrop-blur-md';
   const rows = [
     ...(retail ? [{ id: null as string | null, photo: null as string | null, title: 'Au détail', sub: `Prix global · ${p.unit}`, price: p.price !== null ? euro(p.price) : 'À confirmer' }] : []),
-    ...packs.map((k) => ({ id: k.id as string | null, photo: k.photo_url || null, title: k.label || 'Emballage sans nom', sub: packContent(k) ? `Contient ${packContent(k)}` : 'Contenu à préciser', price: k.price !== null ? euro(k.price) : 'À confirmer' })),
+    ...packs.map((k) => ({ id: k.id as string | null, photo: k.photo_url || null, title: k.label || 'Emballage sans nom', sub: packContent(k) ? `Contient ${packContent(k)}` : 'Contenu à préciser', price: k.price !== null ? amount(k.price, k.currency) : 'À confirmer' })),
   ];
 
   return (
@@ -494,11 +432,11 @@ export function ProductPreview({ product: raw, focusPack }: { product: PreviewPr
           ]}
         />
       </div>
-      {priced.length > 0 && (
+      {(packed || priced.length > 0) && (
         <div className="mx-auto mb-4 max-w-[340px]" data-apercu="pays">
           <p className="label-voice mb-2 text-center text-[12px] text-fg-faint">Vu depuis</p>
           <div className="flex flex-wrap justify-center gap-2" role="radiogroup" aria-label="Pays du client simulé">
-            {['', ...priced].map((code) => {
+            {(packed ? views : ['', ...priced]).map((code) => {
               const on = here === code;
               return (
                 <button
@@ -506,7 +444,10 @@ export function ProductPreview({ product: raw, focusPack }: { product: PreviewPr
                   type="button"
                   role="radio"
                   aria-checked={on}
-                  onClick={() => setFrom(code)}
+                  onClick={() => {
+                    setFrom(code);
+                    setPicked(null);
+                  }}
                   className={cx('press flex h-11 items-center rounded-full border px-4 text-[13px] transition-colors duration-200', on ? 'border-leaf bg-leaf font-extrabold text-on-leaf' : 'border-line bg-surface font-bold text-fg-dim')}
                 >
                   {code ? countryName(code) : 'Autres pays'}
@@ -520,6 +461,10 @@ export function ProductPreview({ product: raw, focusPack }: { product: PreviewPr
         caption={
           !p.available
             ? 'Produit non commercialisé : les clients ne voient pas cette fiche pour l’instant.'
+            : packed
+              ? packs.length === 0
+                ? `${countryName(here)} : aucun emballage n’y est vendu (pas de prix dans cette zone), le client ne voit pas ce produit.`
+                : `${countryName(here)} : ouvert sur « ${packs[0].label} », ${packs[0].price !== null ? amount(packs[0].price, currencyOf(here)) : 'prix à confirmer'}.`
             : notShownHere
               ? `${countryName(here)} : le produit n’y est pas affiché (rubrique « Pays »), ce client ne voit donc pas cette fiche. Voici ce qu’il verra dès que vous l’y afficherez : les réglages de ce pays sont gardés.`
             : here && hiddenCount > 0
